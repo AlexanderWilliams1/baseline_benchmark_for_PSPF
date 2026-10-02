@@ -1,0 +1,31 @@
+{
+  "retrieval_date": "2026-08-26",
+  "components": {
+    "arboreto": {
+      "repository": "https://github.com/aertslab/arboreto",
+      "tag": "0.1.6",
+      "commit": "2f475dca08f47a60acc2beb8dd897e77b7495ca4",
+      "license": "BSD-3-Clause",
+      "local_source": "third_party/arboreto"
+    },
+    "genelink": {
+      "repository": "https://github.com/zpliulab/GENELink",
+      "commit": "204b72f8a5270fab9007c78eba6b2c5988c35165",
+      "license": "MIT, as declared by upstream README",
+      "local_source": "third_party/genelink",
+      "native_core": "Code/scGNN.py::GENELink"
+    },
+    "pmf_grn": {
+      "repository": "https://github.com/nyu-dl/pmf-grn",
+      "commit": "f1aac5aaec5f20f875cbd9710481168f3215b592",
+      "license": "BSD-3-Clause",
+      "local_source": "third_party/pmf_grn",
+      "native_core": "modules/pmf.py::Gaussian3M"
+    }
+  },
+  "adapter_policy": {
+    "genelink": "The upstream GENELink class and MLP causal branch are imported without changing the core source.",
+    "pmf_grn": "The upstream Gaussian3M class and A_means posterior parameter are imported without changing the core source.",
+    "arboreto": "The upstream Arboreto GRNBoost2 entry point is imported from the pinned local source."
+  }
+}

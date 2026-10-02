@@ -1,0 +1,92 @@
+"""Configuration loading for the independent Wu baseline benchmark."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+from pathlib import Path
+from typing import Any
+
+from .contracts import HardContractError, require_file
+
+
+_ENV_TOKEN = re.compile(r"\$(?:\{(?P<braced>[A-Za-z_][A-Za-z0-9_]*)\}|(?P<plain>[A-Za-z_][A-Za-z0-9_]*))")
+
+
+def _expand_environment(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {key: _expand_environment(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_expand_environment(item) for item in value]
+    if not isinstance(value, str):
+        return value
+    names = [match.group("braced") or match.group("plain") for match in _ENV_TOKEN.finditer(value)]
+    undefined = sorted({name for name in names if not os.environ.get(name)})
+    if undefined:
+        raise HardContractError(f"undefined or empty environment variables in configuration: {undefined}")
+    return os.path.expandvars(os.path.expanduser(value))
+
+
+def load_json(path: str | Path) -> dict[str, Any]:
+    source = require_file(path, "JSON configuration")
+    try:
+        value = json.loads(source.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise HardContractError(f"invalid JSON configuration: {source}: {exc}") from exc
+    if not isinstance(value, dict):
+        raise HardContractError(f"configuration root must be an object: {source}")
+    return _expand_environment(value)
+
+
+def load_config(path: str | Path) -> tuple[dict[str, Any], Path]:
+    config_path = Path(path).resolve()
+    config = load_json(config_path)
+    required = {
+        "cohort",
+        "cogaps_input_h5ad",
+        "wu_preprocessing_root",
+        "wu_raw_data_root",
+        "human_tf_csv",
+        "pspf_v1623_frozen_root",
+        "output_dir",
+        "python_executable",
+        "v12_regression_results_dir",
+        "seeds",
+        "third_party_paths",
+    }
+    missing = sorted(required.difference(config))
+    if missing:
+        raise HardContractError(f"baseline configuration is missing required keys: {missing}")
+    if str(config["cohort"]) != "Wu_2021":
+        raise HardContractError("this benchmark is restricted to cohort Wu_2021")
+    forbidden = sorted(key for key in config if "v1622" in key.casefold())
+    if forbidden:
+        raise HardContractError(f"legacy PSPF comparator configuration is forbidden: {forbidden}")
+    seeds = config["seeds"]
+    if not isinstance(seeds, list) or not seeds or any(int(seed) != seed for seed in seeds):
+        raise HardContractError("seeds must be a non-empty list of integers")
+    if len(set(int(seed) for seed in seeds)) != len(seeds):
+        raise HardContractError("seeds must be unique")
+    return config, config_path
+
+
+def path_from_config(config: dict[str, Any], key: str, config_path: str | Path) -> Path:
+    if key not in config:
+        raise HardContractError(f"configuration path key is absent: {key}")
+    text = _expand_environment(config[key])
+    path = Path(str(text))
+    if not path.is_absolute():
+        path = Path(config_path).parent / path
+    return path.resolve()
+
+
+def output_dir(config: dict[str, Any], config_path: str | Path) -> Path:
+    return path_from_config(config, "output_dir", config_path)
+
+
+def nested_path(config: dict[str, Any], group: str, key: str, config_path: str | Path) -> Path:
+    section = config.get(group)
+    if not isinstance(section, dict) or key not in section:
+        raise HardContractError(f"configuration path key is absent: {group}.{key}")
+    return expand_path(section[key], Path(config_path).parent)

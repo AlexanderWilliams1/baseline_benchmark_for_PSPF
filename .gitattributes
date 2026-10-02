@@ -1,0 +1,4 @@
+# Preserve cross-platform source line endings and do not transform frozen binary assets.
+* text=auto eol=lf
+*.npz binary
+*.png binary

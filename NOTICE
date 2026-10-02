@@ -1,0 +1,9 @@
+This repository's benchmark glue and committed contract snapshot are MIT licensed.
+
+Bundled third-party implementations remain under their upstream terms:
+- Arboreto 0.1.6, BSD-3-Clause; see third_party/arboreto/LICENSE.txt.
+- GENELink, upstream MIT declaration; pin and source provenance are in third_party/THIRD_PARTY_MANIFEST.json.
+- PMF-GRN, BSD-3-Clause; see third_party/pmf_grn/LICENSE.
+
+The PSPF v1.6.23 result is a read-only external comparator. Its source code is
+not bundled here and it is never trained or imported by the benchmark runtime.

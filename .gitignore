@@ -1,0 +1,36 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.runtime/
+runtime/
+
+# Local configuration and machine-specific state
+config/*.local.json
+config/*.local.yml
+config/*.local.yaml
+.env
+.env.*
+
+# Raw or externally managed inputs (never publish in this repository)
+data/
+raw_data/
+inputs/
+*.h5ad
+*.loom
+*.h5
+*.hdf5
+*.rds
+*.RData
+
+# Generated benchmark outputs, checkpoints, logs, and release bundles
+baseline_wu_v1.3_results/
+baseline_wu_v1.3_results*/
+results/
+outputs/
+output/
+logs/
+*.log
+*.pt
+*.pth
+*.ckpt
+release/

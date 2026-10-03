@@ -34,3 +34,8 @@ logs/
 *.pth
 *.ckpt
 release/
+
+# Locally exported v1.6.28 contract; publish only after independent verification.
+frozen_contracts/wu_2021_pspf_v1.6.28/
+baseline_wu_v1.3.2_results*/
+results_genelink_eval_corrected*/

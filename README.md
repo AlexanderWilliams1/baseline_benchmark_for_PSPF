@@ -1,88 +1,101 @@
-# Wu_2021 baseline benchmark v1.3
+# Wu_2021 baseline benchmark v1.3.2
 
-This repository benchmarks three independently executed Wu_2021 GRN baselines
-against a frozen PSPF v1.6.23 comparator:
+The benchmark compares GENELink, GRNBoost2 (Arboreto), and PMF-GRN with the
+read-only PSPF v1.6.28 Joint P+C scorer. All four performance rows use seeds
+`17, 42, 101`, arithmetic means and sample standard deviations (`ddof=1`).
+PSPF's primary seed `4217` is excluded from this comparison.
 
-- GRNBoost2 (Arboreto)
-- GENELink
-- PMF-GRN
+The runtime loads an explicitly configured v1.6.28 contract snapshot without
+importing or training PSPF. It checks all three existing Joint prediction
+files against the same ordered sealed test of 8,246 edges and 13 held-out
+TRRUST positives; the remaining candidates are unlabeled. Metrics are
+independently recomputed before reporting.
 
-PSPF is not trained, copied, or imported here. The runtime reads only the
-committed `frozen_contracts/wu_2021_pspf_v1.6.23` snapshot and validates the
-configured, read-only v1.6.23 frozen result before reporting its single Joint
-metric row.
-
-Adapter checksums are checked before execution. GRNBoost2 and PMF-GRN retain
-the v1.2 bytes; GENELink includes the evaluation-mode correction:
-
-| File | SHA256 |
-| --- | --- |
-| `grnboost2_adapter.py` | `79afd586a16a56f21d28d8d04939633c548b49f10b828ce8388da0daedc1c798` |
-| `genelink_adapter.py` | `f9254bf06d97a541e61b1d8b7fa290f7d297047852361bb1d4f13e6bf330c0e1` |
-| `pmf_grn_adapter.py` | `5d51f63628f184de4e98892aae110da4f54b452b76acb7d8a5dfae0174a63983` |
-
-See [the contract guide](docs/CONTRACT.md), [reproduction guide](docs/REPRODUCTION.md),
-and [release guide](docs/RELEASE.md).
+The archived `frozen_contracts/wu_2021_pspf_v1.6.23` remains historical material.
+It cannot serve as the v1.6.28 runtime snapshot. Export a new snapshot from
+actual local v1.6.28 artifacts using [the contract guide](docs/CONTRACT.md).
+The repository does not fabricate or relabel a v1.6.28 snapshot.
 
 ## Local setup
 
-Copy `config/baseline_config.example.json` to
-`config/baseline_config.local.json`. The local file is ignored. Set all of the
-following environment variables before invoking the runner:
+Use the original Python environment, inputs, and training configuration. Copy
+`config/baseline_config.example.json` to the ignored
+`config/baseline_config.local.json`, preserving the original model settings.
+Set these environment variables if using the example:
 
 `WU_BASELINE_COGAPS_H5AD`, `WU_BASELINE_WU_PREPROCESSING_ROOT`,
 `WU_BASELINE_RAW_UMI_ROOT`, `WU_BASELINE_CELL_METADATA_CSV`,
 `WU_BASELINE_TF_CSV`, `WU_BASELINE_PSPF_FROZEN_ROOT`,
-`WU_BASELINE_OUTPUT_DIR`, `WU_BASELINE_PYTHON`, and
-`WU_BASELINE_V12_RESULTS_DIR`.
+`WU_BASELINE_PSPF_REPEATED_METRICS`, `WU_BASELINE_OUTPUT_DIR`,
+`WU_BASELINE_PYTHON`, and `WU_BASELINE_V12_RESULTS_DIR`.
 
-Undefined or empty variables are hard failures before training. The example
-configuration intentionally contains no machine path.
-
-## Commands
-
-```powershell
-./run_wu_baselines.ps1 -Preflight
-./run_wu_baselines.ps1 -Smoke
-./run_wu_baselines.ps1 -Method all
-```
-
-The complete formal run produces exactly five files in the configured output
-directory: the performance table, per-seed metrics, consolidated sealed
-scores, fairness audit, and run manifest. Runtime intermediates are removed on
-success.
-
-## Scope and licenses
-
-The benchmark glue and snapshot are MIT licensed; see [LICENSE](LICENSE).
-Bundled upstream baseline implementations retain their own licenses; see
-[NOTICE](NOTICE) and `third_party/THIRD_PARTY_MANIFEST.json`.
-
+The frozen root must name the explicit `v1.6.28` directory.
+`WU_BASELINE_PSPF_REPEATED_METRICS` names the existing
+`repeated_seed_benchmark/repeated_seed_metrics.tsv`; that component's
+`runs/seed_17`, `runs/seed_42`, and `runs/seed_101` directories must be present.
+`pspf_contract_snapshot` names the exported snapshot inside this checkout.
+Undefined or empty environment variables fail before training. No machine
+paths are committed. An optional `historical_reference_results_dir` records
+new-minus-old per-seed differences in the run manifest; metric equality is not
+required, while edge order, labels and evaluation hashes must match.
 
 ## Corrected GENELink rerun
 
-Use branch `fix/evaluation-audit-2026-10-03`, the original inputs and
-configuration, seeds `[17, 42, 101]`, and a new output directory. After
-preflight, run only GENELink:
+Use branch `fix/evaluation-audit-2026-10-03`, seeds `[17, 42, 101]`, the
+original configuration and a new output directory. If the corrected runs
+have already completed, use the summary command below instead of retraining.
 
 ```powershell
 ./run_wu_baselines.ps1 -Preflight
 ./run_wu_baselines.ps1 -Method genelink
 ```
 
-The equivalent Python entry point is
-`python -m grn_baselines.cli --config config/baseline_config.local.json --method genelink`.
-This performs development epoch selection, final fitting, and corrected test
-scoring for GENELink only. It does not train PSPF or the other two baselines.
-The method adapter does not save final model checkpoints, so the existing
-runner cannot perform checkpoint-only rescoring.
+Only start training after `PREFLIGHT_PASS` and exit code 0. The equivalent
+Python entry points are:
 
-The resulting manifest is `PARTIAL`: three GENELink runs are checked against
-the frozen evaluation contract, without requiring absent methods. The fairness
-audit reports `PASS_PARTIAL` for those results and `PASS_PENDING_RESULTS` for
-the whole benchmark. The output is not a complete replacement benchmark.
-Retain the old benchmark separately; consolidate the corrected GENELink rows
-with the existing GRNBoost2/PMF-GRN results after checking evaluation hashes.
-Do not use `-Method all` for this correction: it trains all methods and retains
-the historical v1.2 metric-equivalence gate, which is inappropriate for corrected
-GENELink test scores.
+```powershell
+& $env:WU_BASELINE_PYTHON -m grn_baselines.cli --config config/baseline_config.local.json --preflight
+& $env:WU_BASELINE_PYTHON -m grn_baselines.cli --config config/baseline_config.local.json --method genelink
+```
+
+This runs GENELink development epoch selection, final fitting and test scoring
+in evaluation mode. It does not run GRNBoost2, PMF-GRN, CoGAPS or PSPF.
+The partial manifest remains `PARTIAL`; result checks return `PASS_PARTIAL`,
+without claiming that the whole benchmark was rerun. The adapter does not
+save final model checkpoints, so it cannot perform checkpoint-only rescoring.
+
+## Summarize existing results without training
+
+Set `WU_BASELINE_OUTPUT_DIR` to a new, empty summary destination. Supply the
+actual corrected GENELink and archived baseline result directories:
+
+```powershell
+& $env:WU_BASELINE_PYTHON tools/summarize_existing_results.py `
+  --config config/baseline_config.local.json `
+  --genelink-results $env:WU_BASELINE_CORRECTED_GENELINK_RESULTS `
+  --archived-results $env:WU_BASELINE_ARCHIVED_RESULTS
+```
+
+The tool checks per-seed scores, metrics, final-refit metadata, candidate and
+split hashes, expression input identity and original training settings before
+combining the three corrected GENELink runs with archived GRNBoost2/PMF-GRN.
+It reports the three existing PSPF Joint runs. Source result files remain
+read-only. The manifest records each source's code hash and artifact hashes,
+`execution_kind=consolidated_existing_results`, and `training_performed=false`.
+A complete consolidated table does not mean every method was retrained.
+
+The formal output contains five files: the comparison table, baseline seed
+metrics, consolidated sealed scores, fairness audit and run manifest.
+See [reproduction](docs/REPRODUCTION.md) and [release](docs/RELEASE.md).
+`--method all` remains available for a separately authorized full rerun; it
+is not the entry point for the GENELink-only correction or existing-results
+summary. Its former v1.2 metric-equality blocker is replaced by a historical
+difference report with strict evaluation identity checks.
+
+## Adapter integrity and licenses
+
+Adapter checksums are checked before execution. GRNBoost2 and PMF-GRN retain
+the original v1.2 bytes; GENELink retains the evaluation-mode correction.
+See [CHECKSUMS.md](CHECKSUMS.md). The benchmark glue is MIT licensed;
+upstream implementations retain their licenses listed in [NOTICE](NOTICE)
+and `third_party/THIRD_PARTY_MANIFEST.json`.

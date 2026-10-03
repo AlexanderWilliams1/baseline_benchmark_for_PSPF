@@ -9,7 +9,7 @@ import platform
 import shutil
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
@@ -27,9 +27,8 @@ from .contracts import (
     union_edge_sets,
 )
 from .evaluation.common_evaluator import evaluate_edges
-from .pspf_bridge import build_wu_pspf_contract, resolve_pspf_joint_result, verify_v1623_frozen_provenance
-from .raw_counts import audit_raw_alignment
-from .regression import audit_v12_regression
+from .pspf_bridge import build_wu_pspf_contract, resolve_pspf_joint_repeated_result, verify_v1628_frozen_provenance
+from .regression import audit_historical_difference
 from .reporting import (
     BASELINE_METHOD_ORDER,
     METHOD_LABELS,
@@ -40,7 +39,8 @@ from .reporting import (
     write_method_seed_result,
     write_seed_metrics,
 )
-from .wu_expression import CogapsExpression, load_cogaps_expression
+if TYPE_CHECKING:
+    from .wu_expression import CogapsExpression
 
 
 def _project_root() -> Path:
@@ -203,7 +203,8 @@ def _contract_checks(contract: Any, pspf: dict[str, Any]) -> dict[str, Any]:
         "heldout_collectri_evidence_masked": development_prior_visibility["no_invisible_pairs"] and development_prior_visibility["no_invisible_pmids"] and final_prior_visibility["no_invisible_pairs"] and final_prior_visibility["no_invisible_pmids"],
         "pmid_level_quarantine_applied": "quarantined_positive_edges" in split.audit and "quarantine_fraction" in split.audit and int(contract.development_mask_audit["invisible_pmid_count"]) > 0 and int(contract.final_mask_audit["invisible_pmid_count"]) > 0,
         "no_cogaps_latent_features_used": True,
-        "pspf_source_version_exact": pspf.get("source_version") == "1.6.23",
+        "pspf_repeated_seed_contract": pspf.get("n_runs") == 3 and pspf.get("seeds") == [17, 42, 101] and pspf.get("primary_seed_excluded") is True,
+        "pspf_source_version_exact": pspf.get("source_version") == "1.6.28",
         "pspf_candidate_hash_matches": str(pspf_hashes.get("candidate_sha256", "")).casefold() == str(contract.hashes["candidate_sha256"]).casefold(),
         "pspf_split_hash_matches": str(pspf_hashes.get("split_sha256", "")).casefold() == str(contract.hashes["split_sha256"]).casefold(),
         "pspf_tf_census_hash_matches": str(pspf_hashes.get("tf_census_sha256", "")).casefold() == str(contract.hashes["tf_census_sha256"]).casefold(),
@@ -230,7 +231,7 @@ def _contract_checks(contract: Any, pspf: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _post_run_fairness_checks(contract: Any, output_root: Path) -> dict[str, Any]:
+def _post_run_fairness_checks(contract: Any, output_root: Path, *, selected_methods: tuple[str, ...] | None = None) -> dict[str, Any]:
     methods = tuple(METHOD_LABELS.values())
     seeds = tuple(int(value) for value in contract.baseline_config["seeds"])
     metrics_path = output_root / "audit" / "baseline_seed_metrics.tsv"
@@ -248,6 +249,12 @@ def _post_run_fairness_checks(contract: Any, output_root: Path) -> dict[str, Any
         if declared_method not in METHOD_LABELS:
             return {"status": "FAIL", "available": True, "reason": "invalid partial method"}
         methods = (METHOD_LABELS[declared_method],)
+    if selected_methods is not None:
+        if not selected_methods or not set(selected_methods).issubset(methods):
+            return {"status": "FAIL", "available": True, "reason": "invalid selected method scope"}
+        methods = selected_methods
+        seed_metrics = seed_metrics.loc[seed_metrics["method"].isin(methods)]
+        score_frame = score_frame.loc[score_frame["method"].isin(methods)]
     expected_pairs = {(method, seed) for method in methods for seed in seeds}
     observed_pairs = {(str(row.method), int(row.seed)) for row in seed_metrics.itertuples(index=False)}
     score_pairs = {(str(row.method), int(row.seed)) for row in score_frame.itertuples(index=False)}
@@ -290,6 +297,8 @@ def _post_run_fairness_checks(contract: Any, output_root: Path) -> dict[str, Any
             ) and str(metric_row["test_evaluation_sha256"]).casefold() == contract.hashes["test_evaluation_sha256"].casefold()
     refit_checks: dict[str, bool] = {}
     run_records = manifest.get("method_seed_runs", {})
+    if selected_methods is not None:
+        run_records = {key: value for key, value in run_records.items() if key.split("/", 1)[0] in methods}
     for method in (name for name in ("GENELink", "PMF-GRN") if name in methods):
         for seed in seeds:
             key = f"{method}/seed_{seed}"
@@ -333,7 +342,7 @@ def _post_run_fairness_checks(contract: Any, output_root: Path) -> dict[str, Any
 
 
 def _fairness_audit(contract: Any, output_root: str | Path) -> dict[str, Any]:
-    pspf = resolve_pspf_joint_result(contract)
+    pspf = resolve_pspf_joint_repeated_result(contract)
     contract_audit = _contract_checks(contract, pspf)
     post_run = _post_run_fairness_checks(contract, Path(output_root))
     contract_bool = {
@@ -458,7 +467,7 @@ def _run_manifest(
             "adapter": adapter,
         }
     return {
-        "delivery_version": "1.3",
+        "delivery_version": "1.3.2",
         "cohort": "Wu_2021",
         "execution_status": "COMPLETE",
         "config_path": str(config_path),
@@ -483,7 +492,7 @@ def _run_manifest(
         "candidate_count": int(len(contract.candidate_universe.edges)),
         "test_evaluation_count": int(len(contract.test_eval_edges)),
         "test_positive_count": int(contract.test_eval_labels.sum()),
-        "pspf_v1623": {
+        "pspf_v1628": {
             "source_version": pspf["source_version"],
             "frozen_root": frozen_provenance["frozen_root"],
             "metrics_path": pspf["path"],
@@ -492,9 +501,16 @@ def _run_manifest(
             "evaluation_audit": pspf["evaluation_audit"],
             "AUPRC": pspf["AUPRC"],
             "AUROC": pspf["AUROC"],
+            "AUPRC_SD": pspf["AUPRC_SD"],
+            "AUROC_SD": pspf["AUROC_SD"],
+            "n_runs": pspf["n_runs"],
+            "seeds": pspf["seeds"],
+            "primary_seed_excluded": pspf["primary_seed_excluded"],
+            "repeated_seed_audit": pspf["repeated_seed_audit"],
+            "repeated_source_artifact_hashes": pspf["repeated_source_artifact_hashes"],
             "scorer_semantics": pspf["scorer_semantics"],
         },
-        "v1_2_regression": regression,
+        "historical_comparison": regression,
         "method_seed_runs": method_seed_runs,
         "formal_artifacts": {
             "performance_table": "comparison/baseline_performance.tsv",
@@ -536,6 +552,8 @@ def _formal_output_audit(root: Path) -> dict[str, Any]:
 
 
 def run_preflight(config_path: str | Path) -> int:
+    from .raw_counts import audit_raw_alignment
+    from .wu_expression import load_cogaps_expression
     config, resolved_config_path = load_config(config_path)
     root = output_dir(config, resolved_config_path)
     _ensure_output(root)
@@ -550,7 +568,7 @@ def run_preflight(config_path: str | Path) -> int:
     try:
         require_dir(config["wu_preprocessing_root"], "Wu preprocessing root")
         require_file(config["cogaps_input_h5ad"], "CoGAPS input H5AD")
-        require_dir(path_from_config(config, "pspf_v1623_frozen_root", resolved_config_path), "PSPF v1.6.23 frozen root")
+        require_dir(path_from_config(config, "pspf_v1628_frozen_root", resolved_config_path), "PSPF v1.6.28 frozen root")
         checks["paths"] = "PASS"
     except Exception as exc:
         failures.append(str(exc))
@@ -572,12 +590,12 @@ def run_preflight(config_path: str | Path) -> int:
             checks["raw_alignment"] = str(exc)
     try:
         contract = build_wu_pspf_contract(config, resolved_config_path)
-        pspf = resolve_pspf_joint_result(contract)
+        pspf = resolve_pspf_joint_repeated_result(contract)
         if pspf is None:
-            raise HardContractError("PSPF v1.6.23 P+C comparator result is unavailable")
+            raise HardContractError("PSPF v1.6.28 P+C comparator result is unavailable")
         checks["frozen_contract"] = contract.hashes
         checks["pspf"] = pspf
-        checks["v1.6.23_frozen_provenance"] = verify_v1623_frozen_provenance(contract)
+        checks["v1.6.28_frozen_provenance"] = verify_v1628_frozen_provenance(contract)
         checks["fairness"] = _fairness_audit(contract, root)
         if checks["fairness"]["status"] == "FAIL":
             failures.append("baseline fairness contract audit failed")
@@ -626,6 +644,7 @@ def run_preflight(config_path: str | Path) -> int:
 
 
 def run_method(config_path: str | Path, method: str) -> int:
+    from .wu_expression import load_cogaps_expression
     config, resolved_config_path = load_config(config_path)
     root = output_dir(config, resolved_config_path)
     _ensure_output(root)
@@ -634,15 +653,16 @@ def run_method(config_path: str | Path, method: str) -> int:
     _require_clean_formal_output(root)
     verify_v12_adapter_integrity(_project_root())
     contract = build_wu_pspf_contract(config, resolved_config_path)
+    pspf = resolve_pspf_joint_repeated_result(contract)
     expression = load_cogaps_expression(config["cogaps_input_h5ad"])
     all_results: list[dict[str, Any]] = []
     method_results = _execute_method(method, config, contract, expression, root, all_results)
     seed_metrics = read_seed_metrics(root / "audit" / "baseline_seed_metrics.tsv")
     if set(seed_metrics["method"].astype(str)) == set(METHOD_LABELS.values()) and len(seed_metrics) == 9:
         write_baseline_performance(seed_metrics, contract, root)
-    pspf = resolve_pspf_joint_result(contract)
+    pspf = resolve_pspf_joint_repeated_result(contract)
     third_party, _ = _third_party_audit(config, _project_root())
-    frozen_provenance = verify_v1623_frozen_provenance(contract)
+    frozen_provenance = verify_v1628_frozen_provenance(contract)
     manifest = _run_manifest(
         config,
         resolved_config_path,
@@ -667,6 +687,7 @@ def run_method(config_path: str | Path, method: str) -> int:
 
 
 def run_all(config_path: str | Path) -> int:
+    from .wu_expression import load_cogaps_expression
     config, resolved_config_path = load_config(config_path)
     root = output_dir(config, resolved_config_path)
     _ensure_output(root)
@@ -674,6 +695,7 @@ def run_all(config_path: str | Path) -> int:
     verify_v12_adapter_integrity(_project_root())
     expression = load_cogaps_expression(config["cogaps_input_h5ad"])
     contract = build_wu_pspf_contract(config, resolved_config_path)
+    pspf = resolve_pspf_joint_repeated_result(contract)
     all_results: list[dict[str, Any]] = []
     for method in ("grnboost2", "genelink", "pmf_grn"):
         _execute_method(method, config, contract, expression, root, all_results)
@@ -683,13 +705,13 @@ def run_all(config_path: str | Path) -> int:
         raise HardContractError(f"formal run did not complete exactly 9 method-seed runs: {observed_pairs}")
     seed_metrics = read_seed_metrics(root / "audit" / "baseline_seed_metrics.tsv")
     write_baseline_performance(seed_metrics, contract, root)
-    pspf = resolve_pspf_joint_result(contract)
+    pspf = resolve_pspf_joint_repeated_result(contract)
     third_party, third_party_failures = _third_party_audit(config, _project_root())
-    frozen_provenance = verify_v1623_frozen_provenance(contract)
+    frozen_provenance = verify_v1628_frozen_provenance(contract)
     if third_party_failures:
         raise HardContractError("third-party source audit failed before final manifest creation")
     raw_qc = _raw_qc_from_runtime(root)
-    regression = audit_v12_regression(config, root)
+    regression = audit_historical_difference(config, root, resolved_config_path)
     manifest = _run_manifest(
         config,
         resolved_config_path,
@@ -721,4 +743,3 @@ def run_all(config_path: str | Path) -> int:
     atomic_json(fairness, root / "audit" / "baseline_fairness_audit.json")
     atomic_json(manifest, root / "audit" / "run_manifest.json")
     return 0
-

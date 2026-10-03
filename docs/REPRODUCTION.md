@@ -1,29 +1,35 @@
 # Reproduction guide
 
-Use a Python environment that satisfies `pyproject.toml` plus the locally
-bundled Arboreto runtime dependencies. No data are downloaded by this project.
+Use the original Python environment and local inputs. This repository does
+not download or substitute research data, change dependencies, or train PSPF.
 
-1. Copy the example configuration to the ignored local configuration file.
-2. Set the required `WU_BASELINE_*` variables listed in the README.
-3. Confirm that `WU_BASELINE_PSPF_FROZEN_ROOT` names the explicit `v1.6.23`
-   directory and is treated as read-only.
-4. Run preflight, smoke, focused tests, and then the complete formal run.
+1. Preserve the existing local model configuration, training settings, seeds
+   `[17,42,101]`, and all previous result directories.
+2. Configure `pspf_v1628_frozen_root`, `pspf_v1628_repeated_seed_metrics` and
+   `pspf_contract_snapshot`; see [CONTRACT.md](CONTRACT.md) for export/verification.
+3. Set the new output directory in `WU_BASELINE_OUTPUT_DIR`.
+4. Run preflight and require `PREFLIGHT_PASS` with exit code 0.
+5. If corrected GENELink has not been completed, run only GENELink. If it has,
+   use the existing-results summary command documented in the README.
 
 ```powershell
 ./run_wu_baselines.ps1 -Preflight
-./run_wu_baselines.ps1 -Smoke
-& $env:WU_BASELINE_PYTHON -m pytest
-./run_wu_baselines.ps1 -Method all
+./run_wu_baselines.ps1 -Method genelink
 ```
 
-Preflight verifies adapter bytes, the snapshot, raw-count alignment, external
-v1.6.23 provenance, frozen assets, source ZIP, prepared inputs, and the Joint
-metric contract. The formal run enforces the three registered seeds and blocks
-delivery unless the new per-seed AUPRC/AUROC, selected epochs, sealed edge
-order, labels, and evaluation hash match the archived v1.2 result at strict
-numeric tolerance.
+Preflight verifies the audited adapter bytes, original expression/raw-count
+alignment, v1.6.28 snapshot and source provenance, three repeated Joint scores,
+and same ordered evaluation population. Before training, the method runner
+also resolves the PSPF repeated comparator so absent inputs fail immediately.
 
-The formal output directory must be new. On success it contains exactly:
+A GENELink-only run is `PARTIAL` and its method result audit is `PASS_PARTIAL`.
+The whole benchmark remains pending until explicitly consolidated. The
+existing-results summary writes a new complete comparison with source lineage;
+it records that summary performed no training and identifies corrected versus
+archived method results. It verifies source method settings and expression,
+candidate, split, edge-order and label identity before combining them.
+
+The complete output has:
 
 - `comparison/baseline_performance.tsv`
 - `audit/baseline_seed_metrics.tsv`
@@ -31,8 +37,7 @@ The formal output directory must be new. On success it contains exactly:
 - `audit/baseline_fairness_audit.json`
 - `audit/run_manifest.json`
 
-
-For the evaluation-mode correction, follow the targeted GENELink rerun in
-[the README](../README.md#corrected-genelink-rerun). Its partial output is
-audited separately; the historical complete-run equivalence instructions
-above do not apply to corrected GENELink scores.
+All four performance rows use mean and sample SD from seeds 17/42/101.
+Per-seed historical deltas, when configured, are stored in the run manifest.
+Changed metrics or selected epochs are recorded, not forced to match v1.2;
+changed evaluation identities are failures. No original result is overwritten.

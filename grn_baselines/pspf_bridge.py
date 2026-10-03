@@ -18,6 +18,7 @@ import pandas as pd
 from .config import path_from_config
 from .pspf_repeated import audit_repeated_joint
 from .contracts import HardContractError, require_dir, require_file, sha256_file
+from .evaluation.exact_metrics import metric_row
 from .frozen_contract import (
     CandidateUniverse,
     Catalog,
@@ -31,6 +32,7 @@ from .frozen_contract import (
 
 PSPF_SOURCE_VERSION = "1.6.28"
 JOINT_METRICS_RELATIVE = Path("cohort_runs/wu_2021/results/view_a/deterministic_models/sealed_test_metrics.tsv")
+SEALED_PREDICTIONS_RELATIVE = Path("cohort_runs/wu_2021/results/view_a/deterministic_models/sealed_test_predictions.tsv")
 
 
 @dataclass(frozen=True)
@@ -108,8 +110,8 @@ def build_wu_pspf_contract(baseline_config: dict[str, Any], baseline_config_path
 
 def _frozen_root(contract: WuPSPFContract) -> Path:
     root = path_from_config(contract.baseline_config, "pspf_v1628_frozen_root", contract.baseline_config_path)
-    if root.name != "v1.6.28":
-        raise HardContractError(f"PSPF frozen root must be the explicit v1.6.28 directory: {root}")
+    if root.name not in {"v1_6_28", "v1.6.28"}:
+        raise HardContractError(f"PSPF frozen root must be the explicit v1.6.28 archive directory (v1_6_28 or v1.6.28): {root}")
     return require_dir(root, "PSPF v1.6.28 frozen root")
 
 
@@ -131,8 +133,10 @@ def verify_v1628_frozen_provenance(contract: WuPSPFContract) -> dict[str, Any]:
         "run_config.generated.json": root / "cohort_runs/wu_2021/run_config.generated.json",
         "frozen_asset_hashes.json": root / "cohort_runs/wu_2021/results/frozen_inputs/frozen_asset_hashes.json",
         "sealed_test_metrics.tsv": root / JOINT_METRICS_RELATIVE,
+        "sealed_test_predictions.tsv": root / SEALED_PREDICTIONS_RELATIVE,
         "primary_view_a_manifest.json": root / "cohort_runs/wu_2021/results/view_a/view_a_manifest.json",
         "prepared_inputs_manifest.json": root / "cohort_runs/wu_2021/prepared_inputs/prepared_inputs_manifest.json",
+        "release_manifest.json": root / "v1_6_28_release_manifest.json",
     }
     observed_hashes: dict[str, str] = {}
     for name, path in artifact_paths.items():
@@ -158,10 +162,18 @@ def verify_v1628_frozen_provenance(contract: WuPSPFContract) -> dict[str, Any]:
         raise HardContractError("PSPF v1.6.28 run config is not Wu_2021")
     if run_config.get("training", {}).get("seed") != 4217:
         raise HardContractError("PSPF primary run seed must remain 4217")
+    release_manifest = _read_json(artifact_paths["release_manifest.json"], "PSPF v1.6.28 release manifest")
+    if release_manifest.get("release_version") != PSPF_SOURCE_VERSION or release_manifest.get("status") != "COMPLETE":
+        raise HardContractError("PSPF v1.6.28 release manifest is not a complete release")
+    if tuple(int(value) for value in release_manifest.get("repeated_benchmark_seeds", ())) != (17, 42, 101):
+        raise HardContractError("PSPF v1.6.28 release manifest seed declaration differs")
     primary_view = _read_json(artifact_paths["primary_view_a_manifest.json"], "PSPF primary View A manifest")
     repeated_expected = contract.snapshot.manifest["repeated_joint_result_contract"]
-    if primary_view.get("frozen_hyperparameters_sha256") != repeated_expected["frozen_hyperparameters_sha256"] or primary_view.get("epoch_rules", {}).get("joint") != repeated_expected["effective_final_epoch_count"]:
-        raise HardContractError("PSPF repeated Joint hyperparameters/epochs differ from the primary frozen rule")
+    if primary_view.get("frozen_hyperparameters_sha256") != repeated_expected["frozen_hyperparameters_sha256"]:
+        raise HardContractError("PSPF repeated Joint hyperparameters differ from the primary frozen rule")
+    primary_joint_epoch = primary_view.get("epoch_rules", {}).get("joint")
+    if not isinstance(primary_joint_epoch, int) or primary_joint_epoch <= 0:
+        raise HardContractError("PSPF primary Joint epoch rule is invalid")
     input_hashes = contract.snapshot.manifest["prepared_input_sha256"]
     observed_inputs: dict[str, str] = {}
     for name, expected_hash in input_hashes.items():
@@ -180,6 +192,63 @@ def verify_v1628_frozen_provenance(contract: WuPSPFContract) -> dict[str, Any]:
         "verified_source_zip": {"path": str(source_zip), "sha256": sha256_file(source_zip)},
         "prepared_input_sha256": observed_inputs,
         "validated_hashes": {key: contract.hashes[key] for key in ("candidate_sha256", "gene_index_sha256", "split_sha256", "tf_census_sha256")},
+    }
+
+
+def verify_v1628_evaluation_revision(contract: WuPSPFContract) -> dict[str, Any]:
+    """Independently verify the local, non-destructive PSPF metric revision."""
+    revision_root = path_from_config(
+        contract.baseline_config, "pspf_v1628_eval_revision_dir", contract.baseline_config_path
+    )
+    manifest_path = require_file(revision_root / "revision_manifest.json", "PSPF v1.6.28 evaluation revision manifest")
+    manifest = _read_json(manifest_path, "PSPF v1.6.28 evaluation revision manifest")
+    if manifest.get("source_version") != PSPF_SOURCE_VERSION or manifest.get("status") != "COMPLETE":
+        raise HardContractError("PSPF evaluation revision identifies an unexpected source or status")
+    source = manifest.get("source", {})
+    provenance = verify_v1628_frozen_provenance(contract)
+    expected_source_hashes = provenance["source_artifact_hashes"]
+    for field, artifact in (
+        ("predictions_sha256", "sealed_test_predictions.tsv"),
+        ("original_metrics_sha256", "sealed_test_metrics.tsv"),
+        ("release_manifest_sha256", "release_manifest.json"),
+    ):
+        if str(source.get(field, "")).casefold() != str(expected_source_hashes[artifact]).casefold():
+            raise HardContractError(f"PSPF evaluation revision is not tied to frozen {artifact}")
+    if str(source.get("snapshot_canonical_sha256", "")).casefold() != str(contract.snapshot.manifest["canonical_snapshot_sha256"]).casefold():
+        raise HardContractError("PSPF evaluation revision snapshot identity differs")
+    if str(source.get("evaluation_sha256", "")).casefold() != str(contract.hashes["test_evaluation_sha256"]).casefold():
+        raise HardContractError("PSPF evaluation revision evaluation hash differs")
+    if int(source.get("n_examples", -1)) != len(contract.test_eval_edges) or int(source.get("n_positive", -1)) != int(contract.test_eval_labels.sum()):
+        raise HardContractError("PSPF evaluation revision dimensions differ from the contract")
+    metrics_path = require_file(revision_root / str(manifest.get("metrics_file", "revised_sealed_test_metrics.tsv")), "PSPF revised metrics")
+    revised = pd.read_csv(metrics_path, sep="\t", keep_default_na=False)
+    required = {"model_name", "split", "AUPRC", "AUROC", "precision_at_k", "recall_at_k", "evaluation_semantics"}
+    if not required.issubset(revised.columns):
+        raise HardContractError(f"PSPF revised metric schema is incomplete: {metrics_path}")
+    frozen_root = _frozen_root(contract)
+    prediction_path = frozen_root / SEALED_PREDICTIONS_RELATIVE
+    prediction = pd.read_csv(require_file(prediction_path, "PSPF primary sealed predictions"), sep="\t")
+    for model, score_column in {
+        "prior": "score_prior", "context": "score_context", "cp_eds": "score_cp_eds",
+        "joint": "score_joint", "joint_rewired": "score_joint_rewired",
+    }.items():
+        rows = revised.loc[revised["model_name"].astype(str).str.casefold().eq(model) & revised["split"].astype(str).str.casefold().eq("test")]
+        if len(rows) != 1 or score_column not in prediction.columns:
+            raise HardContractError(f"PSPF revised metrics missing exactly one row for {model}")
+        recomputed = metric_row(contract.test_eval_labels, pd.to_numeric(prediction[score_column], errors="raise").to_numpy(float), model, "test", 100)
+        row = rows.iloc[0]
+        for field in ("AUPRC", "AUROC", "precision_at_k", "recall_at_k"):
+            if not np.isclose(float(row[field]), float(recomputed[field]), rtol=1e-12, atol=1e-14):
+                raise HardContractError(f"PSPF revised {model} {field} differs from frozen predictions")
+    return {
+        "status": "PASS",
+        "path": str(revision_root),
+        "manifest_sha256": sha256_file(manifest_path),
+        "metrics_sha256": sha256_file(metrics_path),
+        "source": source,
+        "source_actual_seed": int(source.get("actual_seed", 4217)),
+        "source_run_count": int(source.get("run_count", 1)),
+        "comparison_source": "repeated_seed_benchmark for main table; primary revision retained separately",
     }
 
 

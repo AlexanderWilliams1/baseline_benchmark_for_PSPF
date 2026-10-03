@@ -1,101 +1,105 @@
-# Wu_2021 baseline benchmark v1.3.2
+# Wu_2021 baseline benchmark 1.3.3
 
-The benchmark compares GENELink, GRNBoost2 (Arboreto), and PMF-GRN with the
-read-only PSPF v1.6.28 Joint P+C scorer. All four performance rows use seeds
-`17, 42, 101`, arithmetic means and sample standard deviations (`ddof=1`).
-PSPF's primary seed `4217` is excluded from this comparison.
+This checkout is the independent, complete 1.3.3 rerun of the Wu_2021
+baseline comparison. It runs GENELink, GRNBoost2 (Arboreto), and PMF-GRN for
+the registered seeds `17`, `42`, and `101` (nine method--seed runs), and
+compares them with the read-only PSPF v1.6.28 Joint comparator. Baseline rows
+are arithmetic means with sample SD (`ddof=1`). The PSPF row is explicitly
+reported as the audited three-run source (`17/42/101`); its primary seed
+`4217` is excluded.
 
-The runtime loads an explicitly configured v1.6.28 contract snapshot without
-importing or training PSPF. It checks all three existing Joint prediction
-files against the same ordered sealed test of 8,246 edges and 13 held-out
-TRRUST positives; the remaining candidates are unlabeled. Metrics are
-independently recomputed before reporting.
+The branch preserves the GENELink evaluation-mode fix (`model.eval()` before
+every development/test score), fractional inclusion of all ties at the
+precision@100 boundary, and the fixed AUPRC/AUROC definitions. Development
+evaluation selects epochs; the test set is never used for selection or tuning.
 
-The archived `frozen_contracts/wu_2021_pspf_v1.6.23` remains historical material.
-It cannot serve as the v1.6.28 runtime snapshot. Export a new snapshot from
-actual local v1.6.28 artifacts using [the contract guide](docs/CONTRACT.md).
-The repository does not fabricate or relabel a v1.6.28 snapshot.
+## Inputs and write isolation
 
-## Local setup
+Use the original Anaconda `general` environment and the actual local Wu input
+and PSPF v1.6.28 paths from the previous benchmark configuration. Raw counts,
+expression data, TF files, and the external PSPF release remain read-only.
+Copy the example to the ignored local configuration and point `output_dir`,
+`pspf_contract_snapshot`, and `pspf_v1628_eval_revision_dir` inside this
+checkout. The repository does not contain raw data, model weights, formal
+results, local configuration, or task caches.
 
-Use the original Python environment, inputs, and training configuration. Copy
-`config/baseline_config.example.json` to the ignored
-`config/baseline_config.local.json`, preserving the original model settings.
-Set these environment variables if using the example:
+The external frozen directory may be named `v1_6_28` in the local archive.
+The runtime accepts that concrete path only after checking the v1.6.28 source
+release manifest and every recorded artifact hash. The historical
+`frozen_contracts/wu_2021_pspf_v1.6.23` snapshot is retained for provenance and
+loader tests only; it cannot be used at runtime.
 
-`WU_BASELINE_COGAPS_H5AD`, `WU_BASELINE_WU_PREPROCESSING_ROOT`,
-`WU_BASELINE_RAW_UMI_ROOT`, `WU_BASELINE_CELL_METADATA_CSV`,
-`WU_BASELINE_TF_CSV`, `WU_BASELINE_PSPF_FROZEN_ROOT`,
-`WU_BASELINE_PSPF_REPEATED_METRICS`, `WU_BASELINE_OUTPUT_DIR`,
-`WU_BASELINE_PYTHON`, and `WU_BASELINE_V12_RESULTS_DIR`.
+## Contract and evaluation revision
 
-The frozen root must name the explicit `v1.6.28` directory.
-`WU_BASELINE_PSPF_REPEATED_METRICS` names the existing
-`repeated_seed_benchmark/repeated_seed_metrics.tsv`; that component's
-`runs/seed_17`, `runs/seed_42`, and `runs/seed_101` directories must be present.
-`pspf_contract_snapshot` names the exported snapshot inside this checkout.
-Undefined or empty environment variables fail before training. No machine
-paths are committed. An optional `historical_reference_results_dir` records
-new-minus-old per-seed differences in the run manifest; metric equality is not
-required, while edge order, labels and evaluation hashes must match.
+Export the compact v1.6.28 contract from the real frozen files. This writes
+only the snapshot inside this checkout; it never writes to the PSPF directory:
 
-## Corrected GENELink rerun
+```powershell
+& $env:WU_BASELINE_PYTHON tools/export_frozen_contract.py `
+  --frozen-root $env:WU_BASELINE_PSPF_FROZEN_ROOT `
+  --repeated-seed-metrics $env:WU_BASELINE_PSPF_REPEATED_METRICS `
+  --source-zip $env:WU_BASELINE_PSPF_SOURCE_ZIP `
+  --output frozen_contracts/wu_2021_pspf_v1.6.28
+```
 
-Use branch `fix/evaluation-audit-2026-10-03`, seeds `[17, 42, 101]`, the
-original configuration and a new output directory. If the corrected runs
-have already completed, use the summary command below instead of retraining.
+Create the separate evaluation-revision directory from the existing Wu
+predictions and labels before preflight. It records source paths and real
+SHA-256 values, recalculates AUPRC/AUROC and the fractional tie-aware
+precision/recall metrics, and leaves the original frozen metric file untouched:
+
+```powershell
+& $env:WU_BASELINE_PYTHON tools/recalculate_pspf_evaluation.py `
+  --frozen-root $env:WU_BASELINE_PSPF_FROZEN_ROOT `
+  --snapshot frozen_contracts/wu_2021_pspf_v1.6.28 `
+  --output pspf_v1.6.28_evaluation_revision
+```
+
+Use `--verify` with the exporter and rerun the revision verifier before training
+if a snapshot already exists. A snapshot or revision with fabricated hashes,
+renamed historical files, or missing repeated artifacts is rejected.
+
+## Complete reproduction
+
+Set `WU_BASELINE_PYTHON` to the exact `general` interpreter and use a new,
+empty output directory under this checkout. The PowerShell wrapper places
+temporary files and caches under `.runtime` here; direct invocations must set
+`PYTHONPYCACHEPREFIX`, `TMP`, `TEMP`, `NUMBA_CACHE_DIR`, `MPLCONFIGDIR`,
+`TORCH_HOME`, and `XDG_CACHE_HOME` to subdirectories of this checkout.
+
+Run preflight first and require both `PREFLIGHT_PASS` and exit code 0:
 
 ```powershell
 ./run_wu_baselines.ps1 -Preflight
-./run_wu_baselines.ps1 -Method genelink
+./run_wu_baselines.ps1 -Method all
 ```
 
-Only start training after `PREFLIGHT_PASS` and exit code 0. The equivalent
-Python entry points are:
+The `all` entry point is the only complete run. It performs all nine runs,
+writes the sealed test scores and per-seed audit metadata, checks development
+selection/final refit consistency, independently verifies the PSPF repeated
+predictions, and finishes with `execution_status=COMPLETE` only after the
+fairness and output-allowlist audits pass. Capture the command output to a
+log under `run_logs/` in this checkout; no log belongs in the GitHub source
+tree.
 
-```powershell
-& $env:WU_BASELINE_PYTHON -m grn_baselines.cli --config config/baseline_config.local.json --preflight
-& $env:WU_BASELINE_PYTHON -m grn_baselines.cli --config config/baseline_config.local.json --method genelink
-```
+The formal result root contains:
 
-This runs GENELink development epoch selection, final fitting and test scoring
-in evaluation mode. It does not run GRNBoost2, PMF-GRN, CoGAPS or PSPF.
-The partial manifest remains `PARTIAL`; result checks return `PASS_PARTIAL`,
-without claiming that the whole benchmark was rerun. The adapter does not
-save final model checkpoints, so it cannot perform checkpoint-only rescoring.
+- `comparison/baseline_performance.tsv` — PSPF plus the three new baseline rows;
+- `audit/baseline_seed_metrics.tsv` — all nine method--seed metrics;
+- `audit/sealed_test_scores.tsv.gz` — 74,214 ordered, labelled scores;
+- `audit/baseline_metric_differences.tsv` — new minus the configured historical reference;
+- `audit/baseline_fairness_audit.json` and `audit/run_manifest.json`.
 
-## Summarize existing results without training
+The manifest records the 1.3.3 code/config identity, contract hashes, frozen
+source provenance, actual PSPF seed count, input hashes, selection epochs,
+final-fit epochs, and per-seed adapter metadata. A Chinese delivery summary,
+independent verification report, and release checksum archive are generated
+inside this checkout after the run.
 
-Set `WU_BASELINE_OUTPUT_DIR` to a new, empty summary destination. Supply the
-actual corrected GENELink and archived baseline result directories:
+## Publication boundary
 
-```powershell
-& $env:WU_BASELINE_PYTHON tools/summarize_existing_results.py `
-  --config config/baseline_config.local.json `
-  --genelink-results $env:WU_BASELINE_CORRECTED_GENELINK_RESULTS `
-  --archived-results $env:WU_BASELINE_ARCHIVED_RESULTS
-```
-
-The tool checks per-seed scores, metrics, final-refit metadata, candidate and
-split hashes, expression input identity and original training settings before
-combining the three corrected GENELink runs with archived GRNBoost2/PMF-GRN.
-It reports the three existing PSPF Joint runs. Source result files remain
-read-only. The manifest records each source's code hash and artifact hashes,
-`execution_kind=consolidated_existing_results`, and `training_performed=false`.
-A complete consolidated table does not mean every method was retrained.
-
-The formal output contains five files: the comparison table, baseline seed
-metrics, consolidated sealed scores, fairness audit and run manifest.
-See [reproduction](docs/REPRODUCTION.md) and [release](docs/RELEASE.md).
-`--method all` remains available for a separately authorized full rerun; it
-is not the entry point for the GENELink-only correction or existing-results
-summary. Its former v1.2 metric-equality blocker is replaced by a historical
-difference report with strict evaluation identity checks.
-
-## Adapter integrity and licenses
-
-Adapter checksums are checked before execution. GRNBoost2 and PMF-GRN retain
-the original v1.2 bytes; GENELink retains the evaluation-mode correction.
-See [CHECKSUMS.md](CHECKSUMS.md). The benchmark glue is MIT licensed;
-upstream implementations retain their licenses listed in [NOTICE](NOTICE)
-and `third_party/THIRD_PARTY_MANIFEST.json`.
+Only source code, tests, documentation, the compact verified contract, and
+license/provenance metadata are suitable for the GitHub pull request. Never
+commit raw inputs, external PSPF assets, model checkpoints, local paths in a
+machine configuration, caches, logs, or formal result directories. The PR
+must state that the nine-run result and all verification artifacts were
+generated locally from read-only inputs.

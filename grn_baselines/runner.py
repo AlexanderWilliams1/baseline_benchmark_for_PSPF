@@ -19,6 +19,7 @@ from .adapter_integrity import verify_v12_adapter_integrity
 from .contracts import (
     HardContractError,
     atomic_json,
+    atomic_table,
     edge_set,
     require_dir,
     require_file,
@@ -27,7 +28,10 @@ from .contracts import (
     union_edge_sets,
 )
 from .evaluation.common_evaluator import evaluate_edges
-from .pspf_bridge import build_wu_pspf_contract, resolve_pspf_joint_repeated_result, verify_v1628_frozen_provenance
+from .pspf_bridge import (
+    build_wu_pspf_contract, resolve_pspf_joint_repeated_result,
+    verify_v1628_evaluation_revision, verify_v1628_frozen_provenance,
+)
 from .regression import audit_historical_difference
 from .reporting import (
     BASELINE_METHOD_ORDER,
@@ -366,9 +370,17 @@ def _fairness_audit(contract: Any, output_root: str | Path) -> dict[str, Any]:
 
 def _code_hash(project_root: Path) -> str:
     digest = hashlib.sha256()
-    excluded_dirs = {"runtime", "__pycache__", ".pytest_cache", ".git", "baseline_wu_v1.2_results"}
+    # Runtime/cache paths are deliberately configurable inside the checkout for
+    # reproducible, read-only source runs.  They must never affect the source
+    # code digest (and Windows temporary directories are not readable files).
+    excluded_dirs = {
+        "runtime", ".runtime", "__pycache__", ".pytest_cache", ".git",
+        "baseline_wu_v1.2_results", "baseline_wu_v1.3.2_results",
+        "results", "outputs", "output", "logs", "release", "run_logs", "verification",
+    }
+    excluded_files = {"CHECKSUMS.md"}
     for path in sorted(project_root.rglob("*")):
-        if not path.is_file() or any(part in excluded_dirs for part in path.parts) or path.suffix.casefold() in {".zip", ".pyc"}:
+        if not path.is_file() or path.is_symlink() or path.name in excluded_files or any(part in excluded_dirs for part in path.parts) or path.suffix.casefold() in {".zip", ".pyc"}:
             continue
         relative = path.relative_to(project_root).as_posix().encode("utf-8")
         digest.update(relative)
@@ -467,7 +479,7 @@ def _run_manifest(
             "adapter": adapter,
         }
     return {
-        "delivery_version": "1.3.2",
+        "delivery_version": "1.3.3",
         "cohort": "Wu_2021",
         "execution_status": "COMPLETE",
         "config_path": str(config_path),
@@ -516,6 +528,7 @@ def _run_manifest(
             "performance_table": "comparison/baseline_performance.tsv",
             "seed_metrics": "audit/baseline_seed_metrics.tsv",
             "sealed_test_scores": "audit/sealed_test_scores.tsv.gz",
+            "metric_differences": "audit/baseline_metric_differences.tsv",
             "fairness_audit": "audit/baseline_fairness_audit.json",
             "run_manifest": "audit/run_manifest.json",
         },
@@ -533,6 +546,7 @@ def _formal_output_audit(root: Path) -> dict[str, Any]:
         Path("comparison") / "baseline_performance.tsv",
         Path("audit") / "baseline_seed_metrics.tsv",
         Path("audit") / "sealed_test_scores.tsv.gz",
+        Path("audit") / "baseline_metric_differences.tsv",
         Path("audit") / "baseline_fairness_audit.json",
         Path("audit") / "run_manifest.json",
     }
@@ -549,6 +563,29 @@ def _formal_output_audit(root: Path) -> dict[str, Any]:
         "unexpected_files": unexpected,
         "missing_files": missing,
     }
+
+
+def _write_historical_difference_table(regression: dict[str, Any], root: Path) -> dict[str, Any]:
+    """Persist the new-minus-reference audit as a reviewable TSV artifact."""
+    columns = [
+        "method", "seed", "evaluation_identity_matches",
+        "selected_epoch_old", "selected_epoch_new",
+        "test_AUPRC_old", "test_AUPRC_new", "test_AUPRC_delta_new_minus_old",
+        "test_AUROC_old", "test_AUROC_new", "test_AUROC_delta_new_minus_old",
+    ]
+    rows = regression.get("per_seed_differences", [])
+    frame = pd.DataFrame(rows, columns=columns)
+    if frame.empty:
+        frame = pd.DataFrame(
+            [{"method": "NA", "seed": "NA", "evaluation_identity_matches": False,
+              "selected_epoch_old": "NA", "selected_epoch_new": "NA",
+              "test_AUPRC_old": "NA", "test_AUPRC_new": "NA", "test_AUPRC_delta_new_minus_old": "NA",
+              "test_AUROC_old": "NA", "test_AUROC_new": "NA", "test_AUROC_delta_new_minus_old": "NA"}],
+            columns=columns,
+        )
+    destination = root / "audit" / "baseline_metric_differences.tsv"
+    atomic_table(frame, destination)
+    return {"path": str(destination), "sha256": sha256_file(destination), "rows": int(len(rows))}
 
 
 def run_preflight(config_path: str | Path) -> int:
@@ -596,6 +633,7 @@ def run_preflight(config_path: str | Path) -> int:
         checks["frozen_contract"] = contract.hashes
         checks["pspf"] = pspf
         checks["v1.6.28_frozen_provenance"] = verify_v1628_frozen_provenance(contract)
+        checks["v1.6.28_evaluation_revision"] = verify_v1628_evaluation_revision(contract)
         checks["fairness"] = _fairness_audit(contract, root)
         if checks["fairness"]["status"] == "FAIL":
             failures.append("baseline fairness contract audit failed")
@@ -654,6 +692,7 @@ def run_method(config_path: str | Path, method: str) -> int:
     verify_v12_adapter_integrity(_project_root())
     contract = build_wu_pspf_contract(config, resolved_config_path)
     pspf = resolve_pspf_joint_repeated_result(contract)
+    evaluation_revision = verify_v1628_evaluation_revision(contract)
     expression = load_cogaps_expression(config["cogaps_input_h5ad"])
     all_results: list[dict[str, Any]] = []
     method_results = _execute_method(method, config, contract, expression, root, all_results)
@@ -676,6 +715,7 @@ def run_method(config_path: str | Path, method: str) -> int:
         pspf,
         {"status": "not_run", "reason": "partial_method_execution"},
     )
+    manifest["pspf_v1628_evaluation_revision"] = evaluation_revision
     manifest["execution_status"] = "PARTIAL"
     manifest["partial_method"] = method
     atomic_json(manifest, root / "audit" / "run_manifest.json")
@@ -696,6 +736,7 @@ def run_all(config_path: str | Path) -> int:
     expression = load_cogaps_expression(config["cogaps_input_h5ad"])
     contract = build_wu_pspf_contract(config, resolved_config_path)
     pspf = resolve_pspf_joint_repeated_result(contract)
+    evaluation_revision = verify_v1628_evaluation_revision(contract)
     all_results: list[dict[str, Any]] = []
     for method in ("grnboost2", "genelink", "pmf_grn"):
         _execute_method(method, config, contract, expression, root, all_results)
@@ -712,6 +753,7 @@ def run_all(config_path: str | Path) -> int:
         raise HardContractError("third-party source audit failed before final manifest creation")
     raw_qc = _raw_qc_from_runtime(root)
     regression = audit_historical_difference(config, root, resolved_config_path)
+    regression = {**regression, "difference_table": _write_historical_difference_table(regression, root)}
     manifest = _run_manifest(
         config,
         resolved_config_path,
@@ -725,6 +767,7 @@ def run_all(config_path: str | Path) -> int:
         pspf,
         regression,
     )
+    manifest["pspf_v1628_evaluation_revision"] = evaluation_revision
     atomic_json(manifest, root / "audit" / "run_manifest.json")
     fairness = _fairness_audit(contract, root)
     atomic_json(fairness, root / "audit" / "baseline_fairness_audit.json")

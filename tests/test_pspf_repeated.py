@@ -159,13 +159,20 @@ def make_bridge_fixture(case, tmp_path):
         "run_config.generated.json": primary / "run_config.generated.json",
         "frozen_asset_hashes.json": primary / "results/frozen_inputs/frozen_asset_hashes.json",
         "sealed_test_metrics.tsv": primary / "results/view_a/deterministic_models/sealed_test_metrics.tsv",
+        "sealed_test_predictions.tsv": primary / "results/view_a/deterministic_models/sealed_test_predictions.tsv",
         "primary_view_a_manifest.json": primary / "results/view_a/view_a_manifest.json",
         "prepared_inputs_manifest.json": primary / "prepared_inputs/prepared_inputs_manifest.json",
+        "release_manifest.json": root / "v1_6_28_release_manifest.json",
     }
     manifest = json.loads((snapshot / "manifest.json").read_text())
     dump({"study": {"cohort": "wu_2021"}, "training": {"seed": 4217}, "inputs": {"fixture": str(prepared)}}, artifact_paths["run_config.generated.json"])
     dump({"epoch_rules": {"joint": 20}, "frozen_hyperparameters_sha256": "a" * 64}, artifact_paths["primary_view_a_manifest.json"])
     dump(manifest["frozen_asset_hashes"], artifact_paths["frozen_asset_hashes.json"])
+    predictions = pd.DataFrame(case.contract.test_eval_edges, columns=["source_id", "target_id"])
+    predictions["label"] = case.contract.test_eval_labels
+    artifact_paths["sealed_test_predictions.tsv"].parent.mkdir(parents=True, exist_ok=True)
+    predictions.to_csv(artifact_paths["sealed_test_predictions.tsv"], sep="\t", index=False)
+    dump({"release_version": "1.6.28", "status": "COMPLETE", "repeated_benchmark_seeds": [17, 42, 101]}, artifact_paths["release_manifest.json"])
     for name in ("sealed_test_metrics.tsv", "prepared_inputs_manifest.json"):
         path = artifact_paths[name]
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -183,7 +190,8 @@ def make_bridge_fixture(case, tmp_path):
     manifest["canonical_snapshot_sha256"] = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
     dump(manifest, snapshot / "manifest.json")
     cfg = {"cohort": "Wu_2021", "seeds": [17, 42, 101], "pspf_contract_snapshot": str(snapshot),
-           "pspf_v1628_frozen_root": str(root), "pspf_v1628_repeated_seed_metrics": str(case.path)}
+           "pspf_v1628_frozen_root": str(root), "pspf_v1628_repeated_seed_metrics": str(case.path),
+           "pspf_v1628_eval_revision_dir": str(tmp_path / "evaluation_revision")}
     return build_wu_pspf_contract(cfg, tmp_path / "config.json")
 
 

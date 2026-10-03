@@ -44,7 +44,16 @@ refuses to overwrite a snapshot or write inside the PSPF root. It temporarily
 imports the frozen implementation only to reconstruct contract arrays; it
 never trains a model. Normal benchmarking and summary do not import PSPF.
 
-The committed v1.6.23 snapshot is retained for historical inspection and
-loader tests. Production bridge calls always require v1.6.28. If required
-v1.6.28 inputs or repeat artifacts are absent, export/preflight stops; there is
-no relabeling of v1.6.23 arrays or fallback to seed 4217.
+The local archive used for this project is named `v1_6_28`; the bridge verifies
+the release manifest and recorded v1.6.28 artifact hashes rather than trusting
+the directory spelling. The committed v1.6.23 snapshot is retained for
+historical inspection and loader tests. Production bridge calls always require
+v1.6.28. If required v1.6.28 inputs or repeat artifacts are absent,
+export/preflight stops; there is no relabeling of v1.6.23 arrays or fallback to
+seed 4217.
+
+`tools/recalculate_pspf_evaluation.py` separately recalculates metrics from the
+read-only primary Wu prediction file, labels, and the original metric weight
+contract. Its manifest records source paths and hashes and explicitly states
+that the comparison row is a single primary run; the main benchmark comparison
+uses only the independently audited repeated seeds 17/42/101.

@@ -43,6 +43,7 @@ def load_config(path: str | Path) -> tuple[dict[str, Any], Path]:
     config_path = Path(path).resolve()
     config = load_json(config_path)
     required = {
+        "delivery_version",
         "cohort",
         "cogaps_input_h5ad",
         "wu_preprocessing_root",
@@ -50,6 +51,7 @@ def load_config(path: str | Path) -> tuple[dict[str, Any], Path]:
         "human_tf_csv",
         "pspf_v1628_frozen_root",
         "pspf_v1628_repeated_seed_metrics",
+        "pspf_v1628_eval_revision_dir",
         "pspf_contract_snapshot",
         "output_dir",
         "python_executable",
@@ -61,6 +63,8 @@ def load_config(path: str | Path) -> tuple[dict[str, Any], Path]:
         raise HardContractError(f"baseline configuration is missing required keys: {missing}")
     if str(config["cohort"]) != "Wu_2021":
         raise HardContractError("this benchmark is restricted to cohort Wu_2021")
+    if str(config["delivery_version"]) != "1.3.3":
+        raise HardContractError("this benchmark requires delivery_version 1.3.3")
     forbidden = sorted(key for key in config if any(version in key.casefold() for version in ("v1622", "v1623")))
     if forbidden:
         raise HardContractError(f"legacy PSPF comparator configuration is forbidden: {forbidden}")
@@ -70,7 +74,16 @@ def load_config(path: str | Path) -> tuple[dict[str, Any], Path]:
     if len(set(int(seed) for seed in seeds)) != len(seeds):
         raise HardContractError("seeds must be unique")
     if seeds != [17, 42, 101]:
-        raise HardContractError("seeds must be the registered ordered list [17, 42, 101]")
+        raise HardContractError("1.3.3 requires exactly seeds [17, 42, 101]")
+    project_root = config_path.parents[1]
+    for key in ("output_dir", "pspf_v1628_eval_revision_dir", "pspf_contract_snapshot"):
+        resolved = path_from_config(config, key, config_path)
+        try:
+            resolved.relative_to(project_root)
+        except ValueError as exc:
+            raise HardContractError(
+                f"{key} must remain inside the 1.3.3 project directory: {resolved}"
+            ) from exc
     return config, config_path
 
 

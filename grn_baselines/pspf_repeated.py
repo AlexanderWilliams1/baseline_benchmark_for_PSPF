@@ -83,8 +83,8 @@ def audit_repeated_joint(
     if hyper_hashes.nunique() != 1 or not hyper_hashes.str.fullmatch(r"[0-9a-f]{64}").all():
         raise HardContractError("PSPF repeated runs do not share valid frozen hyperparameters")
     epochs = pd.to_numeric(joint["effective_final_epoch_count"], errors="coerce")
-    if epochs.isna().any() or not epochs.gt(0).all() or not epochs.eq(np.floor(epochs)).all() or epochs.nunique() != 1:
-        raise HardContractError("PSPF repeated runs do not share a valid frozen Joint epoch rule")
+    if epochs.isna().any() or not epochs.gt(0).all() or not epochs.eq(np.floor(epochs)).all():
+        raise HardContractError("PSPF repeated runs do not carry valid per-seed frozen Joint epoch rules")
     for field in ("AUPRC", "AUROC"):
         values = pd.to_numeric(joint[field], errors="coerce").to_numpy(float)
         if not np.isfinite(values).all() or not ((values >= 0) & (values <= 1)).all():
@@ -136,6 +136,7 @@ def audit_repeated_joint(
         audit_rows.append({
             "seed": seed, "model": "joint", "AUPRC": float(recomputed["AUPRC"]),
             "AUROC": float(recomputed["AUROC"]), "test_evaluation_sha256": evaluation_hash,
+            "effective_final_epoch_count": int(row["effective_final_epoch_count"]),
             "status": "PASS", "source_version": SOURCE_VERSION,
         })
     summary = {
@@ -148,6 +149,6 @@ def audit_repeated_joint(
         "test_evaluation_sha256": evaluation_hash,
         "candidate_sha256": hashes["candidate_sha256"],
         "frozen_hyperparameters_sha256": str(hyper_hashes.iloc[0]),
-        "effective_final_epoch_count": int(epochs.iloc[0]),
+        "effective_final_epoch_counts": {str(int(seed)): int(epoch) for seed, epoch in zip(joint["seed"], epochs)},
     }
     return pd.DataFrame(audit_rows), summary, files

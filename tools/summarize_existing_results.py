@@ -18,7 +18,10 @@ from grn_baselines.contracts import HardContractError, atomic_json, atomic_table
 from grn_baselines.pspf_bridge import build_wu_pspf_contract, resolve_pspf_joint_repeated_result
 from grn_baselines.regression import audit_historical_difference
 from grn_baselines.reporting import read_seed_metrics, write_baseline_performance
-from grn_baselines.runner import _fairness_audit, _post_run_fairness_checks, _formal_output_audit, _code_hash, _project_root
+from grn_baselines.runner import (
+    _fairness_audit, _post_run_fairness_checks, _formal_output_audit, _code_hash,
+    _project_root, _write_historical_difference_table,
+)
 
 
 def summarize(config_path: Path, genelink_results: Path, archived_results: Path) -> Path:
@@ -82,19 +85,23 @@ def summarize(config_path: Path, genelink_results: Path, archived_results: Path)
     manifest.pop("v1_2_regression", None)
     manifest.pop("partial_method", None)
     manifest.update({
-        "delivery_version": "1.3.2", "execution_status": "COMPLETE", "execution_kind": "consolidated_existing_results",
+        "delivery_version": "1.3.3", "execution_status": "COMPLETE", "execution_kind": "consolidated_existing_results",
         "training_performed": False, "config_path": str(resolved), "config": config,
         "code_hash": _code_hash(_project_root()), "method_seed_runs": records, "result_sources": lineage,
         "frozen_pspf_contract_snapshot": {"path": str(contract.snapshot.snapshot_root), "source_version": "1.6.28",
                                           "canonical_snapshot_sha256": contract.snapshot.manifest["canonical_snapshot_sha256"]},
         "pspf_v1628": {**pspf, "metrics_path": pspf["path"], "metrics_sha256": sha256_file(pspf["path"])},
-        "historical_comparison": audit_historical_difference(config, destination, resolved),
     })
+    historical = audit_historical_difference(config, destination, resolved)
+    manifest["historical_comparison"] = {
+        **historical,
+        "difference_table": _write_historical_difference_table(historical, destination),
+    }
     if not manifest.get("formal_artifacts"):
         manifest["formal_artifacts"] = {
             "performance_table": "comparison/baseline_performance.tsv", "seed_metrics": "audit/baseline_seed_metrics.tsv",
-            "sealed_test_scores": "audit/sealed_test_scores.tsv.gz", "fairness_audit": "audit/baseline_fairness_audit.json",
-            "run_manifest": "audit/run_manifest.json",
+            "sealed_test_scores": "audit/sealed_test_scores.tsv.gz", "metric_differences": "audit/baseline_metric_differences.tsv",
+            "fairness_audit": "audit/baseline_fairness_audit.json", "run_manifest": "audit/run_manifest.json",
         }
     atomic_json(manifest, destination / "audit/run_manifest.json")
     fairness = _fairness_audit(contract, destination)

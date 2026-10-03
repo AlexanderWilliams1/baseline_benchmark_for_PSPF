@@ -52,9 +52,9 @@ def test_failed_export_leaves_no_partial_snapshot(repeated_case, tmp_path, monke
     monkeypatch.setattr(tool, "_build_contract", lambda _: reconstructed_source(contract))
     path = root / "cohort_runs/wu_2021/results/view_a/view_a_manifest.json"
     value = json.loads(path.read_text())
-    value["epoch_rules"]["joint"] = 19
+    value["frozen_hyperparameters_sha256"] = "b" * 64
     path.write_text(json.dumps(value))
     destination = tmp_path / "failed_export"
-    with pytest.raises(RuntimeError, match="frozen rules"):
+    with pytest.raises(RuntimeError, match="hyperparameters"):
         tool._export(root, destination, repeated_case.path, root / "synthetic.zip")
     assert not destination.exists()

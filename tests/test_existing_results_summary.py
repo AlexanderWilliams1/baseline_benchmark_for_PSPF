@@ -57,7 +57,9 @@ def write_results(path, contract, methods, config, *, partial=False, shift=0):
 @pytest.fixture
 def summary_case(repeated_case, tmp_path):
     contract = make_bridge_fixture(repeated_case, tmp_path)
-    config = {**contract.baseline_config, "output_dir": str(tmp_path / "summary"), "python_executable": "python",
+    config = {**contract.baseline_config, "delivery_version": "1.3.3",
+              "pspf_v1628_eval_revision_dir": str(tmp_path / "evaluation_revision"),
+              "output_dir": str(tmp_path / "summary"), "python_executable": "python",
               "cogaps_input_h5ad": "unused.h5ad", "wu_preprocessing_root": "unused", "wu_raw_data_root": "unused",
               "human_tf_csv": "unused.csv", "third_party_paths": {}, "genelink": {}, "grnboost2": {}, "pmf_grn": {}}
     config_path = tmp_path / "summary_config.json"

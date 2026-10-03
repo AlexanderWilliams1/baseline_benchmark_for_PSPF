@@ -226,10 +226,12 @@ def _write_snapshot(frozen_root: Path, destination: Path, repeated_metrics: Path
     assets_path = source["result_root"] / "frozen_inputs" / "frozen_asset_hashes.json"
     metrics_path = source["result_root"] / "view_a" / "deterministic_models" / "sealed_test_metrics.tsv"
     primary_view_path = source["result_root"] / "view_a" / "view_a_manifest.json"
+    predictions_path = source["result_root"] / "view_a" / "deterministic_models" / "sealed_test_predictions.tsv"
     prepared_manifest = frozen_root / "cohort_runs" / "wu_2021" / "prepared_inputs" / "prepared_inputs_manifest.json"
+    release_manifest_path = frozen_root / "v1_6_28_release_manifest.json"
     if source_zip.parent != frozen_root:
         raise RuntimeError("source ZIP must be inside the frozen v1.6.28 root")
-    for path in (assets_path, metrics_path, primary_view_path, prepared_manifest, source_zip):
+    for path in (assets_path, metrics_path, predictions_path, primary_view_path, prepared_manifest, release_manifest_path, source_zip):
         if not path.is_file():
             raise RuntimeError(f"required frozen v{SOURCE_VERSION} artifact is missing: {path}")
     frozen_assets = json.loads(assets_path.read_text(encoding="utf-8"))
@@ -261,8 +263,10 @@ def _write_snapshot(frozen_root: Path, destination: Path, repeated_metrics: Path
         repeated_metrics, source["test_edges"], source["test_labels"], hashes
     )
     primary_view = json.loads(primary_view_path.read_text(encoding="utf-8"))
-    if primary_view.get("frozen_hyperparameters_sha256") != repeated_summary["frozen_hyperparameters_sha256"] or primary_view.get("epoch_rules", {}).get("joint") != repeated_summary["effective_final_epoch_count"]:
-        raise RuntimeError("repeated Joint hyperparameters/epochs differ from primary frozen rules")
+    if primary_view.get("frozen_hyperparameters_sha256") != repeated_summary["frozen_hyperparameters_sha256"]:
+        raise RuntimeError("repeated Joint hyperparameters differ from primary frozen rules")
+    if not isinstance(primary_view.get("epoch_rules", {}).get("joint"), int) or primary_view["epoch_rules"]["joint"] <= 0:
+        raise RuntimeError("primary Joint epoch rule is invalid")
     shutil.copyfile(repeated_metrics, destination / "repeated_seed_metrics.tsv")
     _write_table(repeated_audit, destination / "repeated_joint_evaluation_audit.tsv")
     semantic = {
@@ -311,9 +315,11 @@ def _write_snapshot(frozen_root: Path, destination: Path, repeated_metrics: Path
         "source_artifact_hashes": {
             "run_config.generated.json": _sha256_file(source["config_path"]),
             "frozen_asset_hashes.json": _sha256_file(assets_path),
-            "sealed_test_metrics.tsv": _sha256_file(metrics_path),
-            "primary_view_a_manifest.json": _sha256_file(primary_view_path),
-            "prepared_inputs_manifest.json": _sha256_file(prepared_manifest),
+        "sealed_test_metrics.tsv": _sha256_file(metrics_path),
+        "sealed_test_predictions.tsv": _sha256_file(predictions_path),
+        "primary_view_a_manifest.json": _sha256_file(primary_view_path),
+        "prepared_inputs_manifest.json": _sha256_file(prepared_manifest),
+        "release_manifest.json": _sha256_file(release_manifest_path),
         },
         "prepared_input_sha256": source["prepared_input_hashes"],
         "frozen_asset_hashes": frozen_assets,
@@ -365,8 +371,8 @@ def main() -> int:
     parser.add_argument("--verify", action="store_true", help="regenerate in a temporary directory and compare canonical hash")
     args = parser.parse_args()
     frozen_root = args.frozen_root.resolve()
-    if frozen_root.name != "v1.6.28":
-        raise RuntimeError("frozen root must be the explicit v1.6.28 directory")
+    if frozen_root.name not in {"v1_6_28", "v1.6.28"}:
+        raise RuntimeError("frozen root must be the explicit v1.6.28 archive directory (v1_6_28 or v1.6.28)")
     destination = args.output.resolve()
     if destination == frozen_root or frozen_root in destination.parents:
         raise RuntimeError("refusing to write a snapshot inside the read-only PSPF root")

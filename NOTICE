@@ -5,5 +5,7 @@ Bundled third-party implementations remain under their upstream terms:
 - GENELink, upstream MIT declaration; pin and source provenance are in third_party/THIRD_PARTY_MANIFEST.json.
 - PMF-GRN, BSD-3-Clause; see third_party/pmf_grn/LICENSE.
 
-The PSPF v1.6.23 result is a read-only external comparator. Its source code is
+The PSPF v1.6.28 result is a read-only external comparator. Its source code is
 not bundled here and it is never trained or imported by the benchmark runtime.
+The historical v1.6.23 contract snapshot is retained only for loader tests and
+provenance inspection; it is not a runtime comparator.

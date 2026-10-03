@@ -1,40 +1,59 @@
-# Frozen PSPF contract
+# PSPF v1.6.28 contract
 
-`frozen_contracts/wu_2021_pspf_v1.6.23` is a compact, auditable export of the
-Wu contract required by the unchanged baseline adapters. It contains the gene
-and TF mapping, split arrays, complete-unlabeled pools, development and test
-evaluation arrays and labels, sanitized development/final priors, and
-supervision publication metadata.
+The runtime requires an explicit `pspf_contract_snapshot` exported from actual
+read-only PSPF v1.6.28 inputs. It contains gene/TF mappings, splits, complete
+unlabeled pools, ordered evaluation arrays and labels, sanitized development
+and final priors, and supervision publication metadata. The sealed Wu test
+contains 8,246 edges and 13 held-out TRRUST positives.
 
-`manifest.json` records the v1.6.23 verified-source ZIP hash, prepared-input
-hashes, frozen asset hashes, Joint-metric hash, snapshot file hashes, and a
-canonical snapshot hash. The test set contains 8,246 edges and 13 positives.
+The snapshot also retains `repeated_seed_metrics.tsv` and
+`repeated_joint_evaluation_audit.tsv`. Its manifest records source ZIP,
+prepared input and frozen asset hashes, repeated-run source hashes, each
+Joint seed's evaluation audit, and the arithmetic mean/sample SD contract.
+The canonical digest covers the semantic arrays/tables, repeated comparator
+summary and repeated source artifact hashes. Hashes are generated from real
+files; no v1.6.28 result or hash is hardcoded.
 
-At runtime, `pspf_bridge.py` is a compatibility facade only. It loads this
-snapshot without importing PSPF. It then requires the configured v1.6.23
-frozen root and fails closed unless the following match the committed manifest:
-
-- the verified PSPF source ZIP;
-- the generated Wu run configuration;
-- the frozen asset manifest and candidate/gene/TF/split counts and hashes;
-- every prepared input referenced by the generated configuration; and
-- the `Joint` row in the sealed metrics file.
-
-The v1.6.23 contract is registered as equivalent to the prior v1.6.22 Wu
-contract for candidate, gene, TF, split, prepared-input, and Joint-metric
-hashes; the benchmark uses v1.6.23 exclusively and has no v1.6.22 fallback.
+PSPF writes the repeated TSV with `model`, `heldout_positive_count`,
+`test_unlabeled_count`, `test_hash`, and `candidate_hash` columns. The bridge
+selects only `joint` at seeds 17/42/101. It requires exactly three complete
+rows, excludes 4217, checks frozen epochs/hyperparameters, verifies each run's
+v1.6.28 manifest and seed configuration, compares saved prediction edges and
+labels with the snapshot, and independently recomputes AUPRC/AUROC.
+A summary TSV alone is insufficient. Old-version runs are rejected explicitly.
 
 ## Maintenance export
 
-The normal benchmark must not run this command. During controlled maintenance,
-regenerate a temporary snapshot from the read-only frozen root and compare its
-canonical hash to the committed snapshot:
+Run from this checkout, using the original environment. Set
+`WU_BASELINE_PSPF_SOURCE_ZIP` to the exact source ZIP inside the frozen
+v1.6.28 directory; do not guess or rename a ZIP. The frozen layout must have
+`code/grn_audit`, `cohort_runs/wu_2021/run_config.generated.json`, primary
+results and prepared-input manifest. The repeated component may live elsewhere
+and is selected by its explicit path.
 
 ```powershell
 & $env:WU_BASELINE_PYTHON tools/export_frozen_contract.py `
   --frozen-root $env:WU_BASELINE_PSPF_FROZEN_ROOT `
-  --output frozen_contracts/wu_2021_pspf_v1.6.23 --verify
+  --repeated-seed-metrics $env:WU_BASELINE_PSPF_REPEATED_METRICS `
+  --source-zip $env:WU_BASELINE_PSPF_SOURCE_ZIP `
+  --output frozen_contracts/wu_2021_pspf_v1.6.28
 ```
 
-The exporter is the only maintenance component that temporarily imports the
-frozen PSPF audit implementation. It never writes into the frozen root.
+For an existing snapshot, run the same command with `--verify`. The exporter
+refuses to overwrite a snapshot or write inside the PSPF root. It temporarily
+imports the frozen implementation only to reconstruct contract arrays; it
+never trains a model. Normal benchmarking and summary do not import PSPF.
+
+The local archive used for this project is named `v1_6_28`; the bridge verifies
+the release manifest and recorded v1.6.28 artifact hashes rather than trusting
+the directory spelling. The committed v1.6.23 snapshot is retained for
+historical inspection and loader tests. Production bridge calls always require
+v1.6.28. If required v1.6.28 inputs or repeat artifacts are absent,
+export/preflight stops; there is no relabeling of v1.6.23 arrays or fallback to
+seed 4217.
+
+`tools/recalculate_pspf_evaluation.py` separately recalculates metrics from the
+read-only primary Wu prediction file, labels, and the original metric weight
+contract. Its manifest records source paths and hashes and explicitly states
+that the comparison row is a single primary run; the main benchmark comparison
+uses only the independently audited repeated seeds 17/42/101.

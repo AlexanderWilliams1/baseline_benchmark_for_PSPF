@@ -1,4 +1,5 @@
 {
+  "delivery_version": "1.3.3",
   "cohort": "Wu_2021",
   "cogaps_input_h5ad": "${WU_BASELINE_COGAPS_H5AD}",
   "wu_preprocessing_root": "${WU_BASELINE_WU_PREPROCESSING_ROOT}",
@@ -10,11 +11,13 @@
   "raw_cells_file": "Cells.csv",
   "human_tf_csv": "${WU_BASELINE_TF_CSV}",
   "human_tf_column": "TF",
-  "pspf_v1623_frozen_root": "${WU_BASELINE_PSPF_FROZEN_ROOT}",
   "output_dir": "${WU_BASELINE_OUTPUT_DIR}",
   "python_executable": "${WU_BASELINE_PYTHON}",
-  "v12_regression_results_dir": "${WU_BASELINE_V12_RESULTS_DIR}",
-  "seeds": [17, 42, 101],
+  "seeds": [
+    17,
+    42,
+    101
+  ],
   "third_party_paths": {
     "arboreto": "third_party/arboreto",
     "genelink": "third_party/genelink",
@@ -28,8 +31,15 @@
     "learning_rate": 0.003,
     "epochs": 20,
     "batch_size": 256,
-    "num_head": [3, 3],
-    "hidden_dim": [128, 64, 32],
+    "num_head": [
+      3,
+      3
+    ],
+    "hidden_dim": [
+      128,
+      64,
+      32
+    ],
     "output_dim": 16,
     "alpha": 0.2,
     "reduction": "concate",
@@ -58,5 +68,10 @@
   },
   "reporting": {
     "max_missing_score_fraction": 0.01
-  }
+  },
+  "pspf_v1628_frozen_root": "${WU_BASELINE_PSPF_FROZEN_ROOT}",
+  "pspf_v1628_repeated_seed_metrics": "${WU_BASELINE_PSPF_REPEATED_METRICS}",
+  "pspf_v1628_eval_revision_dir": "../pspf_v1.6.28_evaluation_revision",
+  "pspf_contract_snapshot": "../frozen_contracts/wu_2021_pspf_v1.6.28",
+  "historical_reference_results_dir": "${WU_BASELINE_HISTORICAL_RESULTS_DIR}"
 }

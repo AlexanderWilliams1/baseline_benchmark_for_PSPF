@@ -15,6 +15,7 @@ FORMAL = (
     Path("comparison/baseline_performance.tsv"),
     Path("audit/baseline_seed_metrics.tsv"),
     Path("audit/sealed_test_scores.tsv.gz"),
+    Path("audit/baseline_metric_differences.tsv"),
     Path("audit/baseline_fairness_audit.json"),
     Path("audit/run_manifest.json"),
 )
@@ -32,7 +33,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--results", type=Path, required=True)
     parser.add_argument("--release-dir", type=Path, required=True)
-    parser.add_argument("--asset-name", default="wu_2021_baseline_benchmark_v1.3_results.zip")
+    parser.add_argument("--asset-name", default="wu_2021_baseline_benchmark_v1.3.3_results.zip")
     args = parser.parse_args()
     results = args.results.resolve()
     files = [results / relative for relative in FORMAL]
@@ -54,14 +55,14 @@ def main() -> int:
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, destination)
         (package / "RESULTS_README.md").write_text(
-            "# Wu_2021 baseline benchmark v1.3 results\n\n"
+            "# Wu_2021 baseline benchmark v1.3.3 results\n\n"
             "This archive contains the five formal artifacts from the complete 3-method x 3-seed run. "
-            "PSPF is the read-only frozen v1.6.23 Joint comparator; it was not retrained.\n\n"
-            f"- PSPF source version: {manifest['pspf_v1623']['source_version']}\n"
+            "PSPF is the read-only frozen v1.6.28 three-seed Joint comparator (17/42/101, sample SD); it was not retrained.\n\n"
+            f"- PSPF source version: {manifest['pspf_v1628']['source_version']}\n"
             f"- Candidate edges: {manifest['candidate_count']}\n"
             f"- Sealed test: {manifest['test_evaluation_count']} edges / {manifest['test_positive_count']} positives\n"
             f"- Snapshot hash: {manifest['frozen_pspf_contract_snapshot']['canonical_snapshot_sha256']}\n"
-            f"- v1.2 regression: {manifest['v1_2_regression']['status']}\n",
+            f"- Historical comparison: {manifest['historical_comparison']['status']}\n",
             encoding="utf-8",
         )
         checksums = []

@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "wu-2021-baseline-benchmark"
-version = "1.3.0"
-description = "Independent Wu_2021 GRN baseline benchmark against frozen PSPF v1.6.23"
+version = "1.3.3"
+description = "Independent Wu_2021 GRN baseline benchmark against frozen PSPF v1.6.28"
 readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "MIT"}
@@ -28,4 +28,4 @@ packages = ["grn_baselines", "grn_baselines.evaluation", "grn_baselines.methods"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["external: requires local Wu inputs and read-only v1.6.23 assets"]
+markers = ["external: requires local Wu inputs and read-only v1.6.28 assets"]

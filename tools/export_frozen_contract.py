@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Export or verify the small Wu_2021 PSPF v1.6.23 benchmark contract.
+"""Export or verify the small Wu_2021 PSPF v1.6.28 benchmark contract.
 
 This maintenance-only tool is the sole place where the benchmark reads the
 frozen PSPF implementation.  The normal benchmark runtime consumes the
@@ -21,9 +21,12 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from grn_baselines.pspf_repeated import audit_repeated_joint
 
-SOURCE_VERSION = "1.6.23"
-VERIFIED_SOURCE_ZIP = "GRN_code_v1.6.23_peer_reproduction_verified.zip"
+
+SOURCE_VERSION = "1.6.28"
+
 SNAPSHOT_FILES = (
     "contract_arrays.npz",
     "node_table.tsv",
@@ -31,6 +34,8 @@ SNAPSHOT_FILES = (
     "supervision_records.tsv",
     "development_prior_records.tsv",
     "final_prior_records.tsv",
+    "repeated_seed_metrics.tsv",
+    "repeated_joint_evaluation_audit.tsv",
 )
 
 
@@ -92,7 +97,11 @@ def _load_frozen_api(frozen_root: Path) -> tuple[Any, Any, Any, Any]:
     code_root = frozen_root / "code"
     if not (code_root / "grn_audit" / "_frozen_core.py").is_file():
         raise RuntimeError(f"v{SOURCE_VERSION} frozen code is missing grn_audit: {code_root}")
+    sys.dont_write_bytecode = True
     sys.path.insert(0, str(code_root))
+    from grn_audit.version import SCRIPT_VERSION
+    if SCRIPT_VERSION != SOURCE_VERSION:
+        raise RuntimeError(f"PSPF source version differs: {SCRIPT_VERSION} != {SOURCE_VERSION}")
     from grn_audit import _frozen_core as core  # maintenance import only
     from grn_audit import evidence, features, splits  # maintenance import only
 
@@ -122,6 +131,8 @@ def _build_contract(frozen_root: Path) -> dict[str, Any]:
     run_config = json.loads(config_path.read_text(encoding="utf-8"))
     if run_config.get("study", {}).get("cohort") != "wu_2021":
         raise RuntimeError("frozen run config is not the Wu_2021 contract")
+    if run_config.get("training", {}).get("seed") != 4217:
+        raise RuntimeError("Wu primary seed must remain 4217")
     inputs = {
         key: core.read_table(Path(value))
         for key, value in run_config["inputs"].items()
@@ -179,7 +190,7 @@ def _build_contract(frozen_root: Path) -> dict[str, Any]:
     }
 
 
-def _export(frozen_root: Path, destination: Path) -> dict[str, Any]:
+def _write_snapshot(frozen_root: Path, destination: Path, repeated_metrics: Path, source_zip: Path) -> dict[str, Any]:
     source = _build_contract(frozen_root)
     destination.mkdir(parents=True, exist_ok=False)
     split = source["split"]
@@ -214,9 +225,13 @@ def _export(frozen_root: Path, destination: Path) -> dict[str, Any]:
     }
     assets_path = source["result_root"] / "frozen_inputs" / "frozen_asset_hashes.json"
     metrics_path = source["result_root"] / "view_a" / "deterministic_models" / "sealed_test_metrics.tsv"
+    primary_view_path = source["result_root"] / "view_a" / "view_a_manifest.json"
+    predictions_path = source["result_root"] / "view_a" / "deterministic_models" / "sealed_test_predictions.tsv"
     prepared_manifest = frozen_root / "cohort_runs" / "wu_2021" / "prepared_inputs" / "prepared_inputs_manifest.json"
-    source_zip = frozen_root / VERIFIED_SOURCE_ZIP
-    for path in (assets_path, metrics_path, prepared_manifest, source_zip):
+    release_manifest_path = frozen_root / "v1_6_28_release_manifest.json"
+    if source_zip.parent != frozen_root:
+        raise RuntimeError("source ZIP must be inside the frozen v1.6.28 root")
+    for path in (assets_path, metrics_path, predictions_path, primary_view_path, prepared_manifest, release_manifest_path, source_zip):
         if not path.is_file():
             raise RuntimeError(f"required frozen v{SOURCE_VERSION} artifact is missing: {path}")
     frozen_assets = json.loads(assets_path.read_text(encoding="utf-8"))
@@ -242,6 +257,18 @@ def _export(frozen_root: Path, destination: Path) -> dict[str, Any]:
         key: value for key, value in hashes.items() if key in frozen_assets
     }:
         raise RuntimeError("frozen asset manifest and reconstructed source contract disagree")
+    if len(source["test_edges"]) != 8246 or int(np.asarray(source["test_labels"]).sum()) != 13:
+        raise RuntimeError("reconstructed Wu test contract must contain 8,246 edges and 13 positives")
+    repeated_audit, repeated_summary, repeated_hashes = audit_repeated_joint(
+        repeated_metrics, source["test_edges"], source["test_labels"], hashes
+    )
+    primary_view = json.loads(primary_view_path.read_text(encoding="utf-8"))
+    if primary_view.get("frozen_hyperparameters_sha256") != repeated_summary["frozen_hyperparameters_sha256"]:
+        raise RuntimeError("repeated Joint hyperparameters differ from primary frozen rules")
+    if not isinstance(primary_view.get("epoch_rules", {}).get("joint"), int) or primary_view["epoch_rules"]["joint"] <= 0:
+        raise RuntimeError("primary Joint epoch rule is invalid")
+    shutil.copyfile(repeated_metrics, destination / "repeated_seed_metrics.tsv")
+    _write_table(repeated_audit, destination / "repeated_joint_evaluation_audit.tsv")
     semantic = {
         "array_sha256": _array_digest(arrays),
         "table_sha256": table_hashes,
@@ -274,34 +301,34 @@ def _export(frozen_root: Path, destination: Path) -> dict[str, Any]:
             "final_mask": source["final_mask_audit"],
         },
     }
-    canonical_hash = hashlib.sha256(_canonical_json(semantic)).hexdigest()
+    canonical_hash = hashlib.sha256(_canonical_json({
+        "semantic": semantic, "repeated_joint_result_contract": repeated_summary,
+        "repeated_source_artifact_hashes": repeated_hashes,
+    })).hexdigest()
     manifest = {
         "snapshot_format": "wu_2021_pspf_contract_v1",
         "pspf_source_version": SOURCE_VERSION,
         "pspf_source_zip": {
-            "name": VERIFIED_SOURCE_ZIP,
+            "name": source_zip.name,
             "sha256": _sha256_file(source_zip),
         },
         "source_artifact_hashes": {
             "run_config.generated.json": _sha256_file(source["config_path"]),
             "frozen_asset_hashes.json": _sha256_file(assets_path),
-            "sealed_test_metrics.tsv": _sha256_file(metrics_path),
-            "prepared_inputs_manifest.json": _sha256_file(prepared_manifest),
+        "sealed_test_metrics.tsv": _sha256_file(metrics_path),
+        "sealed_test_predictions.tsv": _sha256_file(predictions_path),
+        "primary_view_a_manifest.json": _sha256_file(primary_view_path),
+        "prepared_inputs_manifest.json": _sha256_file(prepared_manifest),
+        "release_manifest.json": _sha256_file(release_manifest_path),
         },
         "prepared_input_sha256": source["prepared_input_hashes"],
         "frozen_asset_hashes": frozen_assets,
-        "joint_result_contract": {
-            "model_name": "joint",
-            "evaluation_semantics": "held-out positive vs complete unique frozen unlabeled universe",
-            "n_examples": 8246,
-            "n_positive": 13,
-            "AUPRC": 0.0769328908111429,
-            "AUROC": 0.9041941903596222,
-        },
         "semantic": semantic,
+        "repeated_joint_result_contract": repeated_summary,
+        "repeated_source_artifact_hashes": repeated_hashes,
         "canonical_snapshot_sha256": canonical_hash,
         "files": {name: _sha256_file(destination / name) for name in SNAPSHOT_FILES},
-        "provenance": "Exported read-only from frozen/v1.6.23; PSPF is a frozen comparator, never trained by this benchmark.",
+        "provenance": "Exported read-only from frozen/v1.6.28; PSPF is a frozen comparator, never trained by this benchmark.",
     }
     (destination / "manifest.json").write_text(
         json.dumps(_json_safe(manifest), indent=2, sort_keys=True) + "\n", encoding="utf-8"
@@ -309,13 +336,24 @@ def _export(frozen_root: Path, destination: Path) -> dict[str, Any]:
     return manifest
 
 
-def _verify(frozen_root: Path, committed: Path) -> None:
+
+def _export(frozen_root: Path, destination: Path, repeated_metrics: Path, source_zip: Path) -> dict[str, Any]:
+    if destination.exists():
+        raise RuntimeError(f"refusing to overwrite snapshot destination: {destination}")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".pspf_export_", dir=destination.parent) as temporary:
+        staged = Path(temporary) / "snapshot"
+        manifest = _write_snapshot(frozen_root, staged, repeated_metrics, source_zip)
+        staged.rename(destination)
+    return manifest
+
+def _verify(frozen_root: Path, committed: Path, repeated_metrics: Path, source_zip: Path) -> None:
     manifest_path = committed / "manifest.json"
     if not manifest_path.is_file():
         raise RuntimeError(f"committed snapshot manifest is missing: {manifest_path}")
     expected = json.loads(manifest_path.read_text(encoding="utf-8"))["canonical_snapshot_sha256"]
     with tempfile.TemporaryDirectory(prefix="wu_pspf_contract_") as temporary:
-        regenerated = _export(frozen_root, Path(temporary) / "snapshot")
+        regenerated = _export(frozen_root, Path(temporary) / "snapshot", repeated_metrics, source_zip)
     if regenerated["canonical_snapshot_sha256"] != expected:
         raise RuntimeError(
             "regenerated snapshot canonical hash differs from the committed snapshot: "
@@ -328,15 +366,22 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--frozen-root", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--repeated-seed-metrics", required=True, type=Path)
+    parser.add_argument("--source-zip", required=True, type=Path)
     parser.add_argument("--verify", action="store_true", help="regenerate in a temporary directory and compare canonical hash")
     args = parser.parse_args()
     frozen_root = args.frozen_root.resolve()
+    if frozen_root.name not in {"v1_6_28", "v1.6.28"}:
+        raise RuntimeError("frozen root must be the explicit v1.6.28 archive directory (v1_6_28 or v1.6.28)")
+    destination = args.output.resolve()
+    if destination == frozen_root or frozen_root in destination.parents:
+        raise RuntimeError("refusing to write a snapshot inside the read-only PSPF root")
     if args.verify:
-        _verify(frozen_root, args.output.resolve())
+        _verify(frozen_root, destination, args.repeated_seed_metrics.resolve(), args.source_zip.resolve())
     else:
         if args.output.exists():
             raise RuntimeError(f"refusing to overwrite snapshot destination: {args.output}")
-        manifest = _export(frozen_root, args.output.resolve())
+        manifest = _export(frozen_root, destination, args.repeated_seed_metrics.resolve(), args.source_zip.resolve())
         print(f"SNAPSHOT_EXPORT_PASS {manifest['canonical_snapshot_sha256']}")
     return 0
 

@@ -1,59 +1,105 @@
-# Wu_2021 baseline benchmark v1.3
+# Wu_2021 baseline benchmark 1.3.3
 
-This repository benchmarks three independently executed Wu_2021 GRN baselines
-against a frozen PSPF v1.6.23 comparator:
+This checkout is the independent, complete 1.3.3 rerun of the Wu_2021
+baseline comparison. It runs GENELink, GRNBoost2 (Arboreto), and PMF-GRN for
+the registered seeds `17`, `42`, and `101` (nine method--seed runs), and
+compares them with the read-only PSPF v1.6.28 Joint comparator. Baseline rows
+are arithmetic means with sample SD (`ddof=1`). The PSPF row is explicitly
+reported as the audited three-run source (`17/42/101`); its primary seed
+`4217` is excluded.
 
-- GRNBoost2 (Arboreto)
-- GENELink
-- PMF-GRN
+The branch preserves the GENELink evaluation-mode fix (`model.eval()` before
+every development/test score), fractional inclusion of all ties at the
+precision@100 boundary, and the fixed AUPRC/AUROC definitions. Development
+evaluation selects epochs; the test set is never used for selection or tuning.
 
-PSPF is not trained, copied, or imported here. The runtime reads only the
-committed `frozen_contracts/wu_2021_pspf_v1.6.23` snapshot and validates the
-configured, read-only v1.6.23 frozen result before reporting its single Joint
-metric row.
+## Inputs and write isolation
 
-The algorithm adapter files are byte-preserved from v1.2 and are checked on
-every formal run:
+Use the original Anaconda `general` environment and the actual local Wu input
+and PSPF v1.6.28 paths from the previous benchmark configuration. Raw counts,
+expression data, TF files, and the external PSPF release remain read-only.
+Copy the example to the ignored local configuration and point `output_dir`,
+`pspf_contract_snapshot`, and `pspf_v1628_eval_revision_dir` inside this
+checkout. The repository does not contain raw data, model weights, formal
+results, local configuration, or task caches.
 
-| File | SHA256 |
-| --- | --- |
-| `grnboost2_adapter.py` | `79afd586a16a56f21d28d8d04939633c548b49f10b828ce8388da0daedc1c798` |
-| `genelink_adapter.py` | `cd7a8e37d0c3a4294c54d342f91bbd27da09b54ed035643b1e514e728b75bd11` |
-| `pmf_grn_adapter.py` | `5d51f63628f184de4e98892aae110da4f54b452b76acb7d8a5dfae0174a63983` |
+The external frozen directory may be named `v1_6_28` in the local archive.
+The runtime accepts that concrete path only after checking the v1.6.28 source
+release manifest and every recorded artifact hash. The historical
+`frozen_contracts/wu_2021_pspf_v1.6.23` snapshot is retained for provenance and
+loader tests only; it cannot be used at runtime.
 
-See [the contract guide](docs/CONTRACT.md), [reproduction guide](docs/REPRODUCTION.md),
-and [release guide](docs/RELEASE.md).
+## Contract and evaluation revision
 
-## Local setup
+Export the compact v1.6.28 contract from the real frozen files. This writes
+only the snapshot inside this checkout; it never writes to the PSPF directory:
 
-Copy `config/baseline_config.example.json` to
-`config/baseline_config.local.json`. The local file is ignored. Set all of the
-following environment variables before invoking the runner:
+```powershell
+& $env:WU_BASELINE_PYTHON tools/export_frozen_contract.py `
+  --frozen-root $env:WU_BASELINE_PSPF_FROZEN_ROOT `
+  --repeated-seed-metrics $env:WU_BASELINE_PSPF_REPEATED_METRICS `
+  --source-zip $env:WU_BASELINE_PSPF_SOURCE_ZIP `
+  --output frozen_contracts/wu_2021_pspf_v1.6.28
+```
 
-`WU_BASELINE_COGAPS_H5AD`, `WU_BASELINE_WU_PREPROCESSING_ROOT`,
-`WU_BASELINE_RAW_UMI_ROOT`, `WU_BASELINE_CELL_METADATA_CSV`,
-`WU_BASELINE_TF_CSV`, `WU_BASELINE_PSPF_FROZEN_ROOT`,
-`WU_BASELINE_OUTPUT_DIR`, `WU_BASELINE_PYTHON`, and
-`WU_BASELINE_V12_RESULTS_DIR`.
+Create the separate evaluation-revision directory from the existing Wu
+predictions and labels before preflight. It records source paths and real
+SHA-256 values, recalculates AUPRC/AUROC and the fractional tie-aware
+precision/recall metrics, and leaves the original frozen metric file untouched:
 
-Undefined or empty variables are hard failures before training. The example
-configuration intentionally contains no machine path.
+```powershell
+& $env:WU_BASELINE_PYTHON tools/recalculate_pspf_evaluation.py `
+  --frozen-root $env:WU_BASELINE_PSPF_FROZEN_ROOT `
+  --snapshot frozen_contracts/wu_2021_pspf_v1.6.28 `
+  --output pspf_v1.6.28_evaluation_revision
+```
 
-## Commands
+Use `--verify` with the exporter and rerun the revision verifier before training
+if a snapshot already exists. A snapshot or revision with fabricated hashes,
+renamed historical files, or missing repeated artifacts is rejected.
+
+## Complete reproduction
+
+Set `WU_BASELINE_PYTHON` to the exact `general` interpreter and use a new,
+empty output directory under this checkout. The PowerShell wrapper places
+temporary files and caches under `.runtime` here; direct invocations must set
+`PYTHONPYCACHEPREFIX`, `TMP`, `TEMP`, `NUMBA_CACHE_DIR`, `MPLCONFIGDIR`,
+`TORCH_HOME`, and `XDG_CACHE_HOME` to subdirectories of this checkout.
+
+Run preflight first and require both `PREFLIGHT_PASS` and exit code 0:
 
 ```powershell
 ./run_wu_baselines.ps1 -Preflight
-./run_wu_baselines.ps1 -Smoke
 ./run_wu_baselines.ps1 -Method all
 ```
 
-The complete formal run produces exactly five files in the configured output
-directory: the performance table, per-seed metrics, consolidated sealed
-scores, fairness audit, and run manifest. Runtime intermediates are removed on
-success.
+The `all` entry point is the only complete run. It performs all nine runs,
+writes the sealed test scores and per-seed audit metadata, checks development
+selection/final refit consistency, independently verifies the PSPF repeated
+predictions, and finishes with `execution_status=COMPLETE` only after the
+fairness and output-allowlist audits pass. Capture the command output to a
+log under `run_logs/` in this checkout; no log belongs in the GitHub source
+tree.
 
-## Scope and licenses
+The formal result root contains:
 
-The benchmark glue and snapshot are MIT licensed; see [LICENSE](LICENSE).
-Bundled upstream baseline implementations retain their own licenses; see
-[NOTICE](NOTICE) and `third_party/THIRD_PARTY_MANIFEST.json`.
+- `comparison/baseline_performance.tsv` — PSPF plus the three new baseline rows;
+- `audit/baseline_seed_metrics.tsv` — all nine method--seed metrics;
+- `audit/sealed_test_scores.tsv.gz` — 74,214 ordered, labelled scores;
+- `audit/baseline_metric_differences.tsv` — new minus the configured historical reference;
+- `audit/baseline_fairness_audit.json` and `audit/run_manifest.json`.
+
+The manifest records the 1.3.3 code/config identity, contract hashes, frozen
+source provenance, actual PSPF seed count, input hashes, selection epochs,
+final-fit epochs, and per-seed adapter metadata. A Chinese delivery summary,
+independent verification report, and release checksum archive are generated
+inside this checkout after the run.
+
+## Publication boundary
+
+Only source code, tests, documentation, the compact verified contract, and
+license/provenance metadata are suitable for the GitHub pull request. Never
+commit raw inputs, external PSPF assets, model checkpoints, local paths in a
+machine configuration, caches, logs, or formal result directories. The PR
+must state that the nine-run result and all verification artifacts were
+generated locally from read-only inputs.

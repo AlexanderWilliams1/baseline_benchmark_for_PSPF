@@ -13,7 +13,7 @@ import pandas as pd
 
 from .contracts import HardContractError, atomic_json, atomic_table
 from .evaluation.common_evaluator import evaluate_edges
-from .pspf_bridge import WuPSPFContract, resolve_pspf_joint_result
+from .pspf_bridge import WuPSPFContract, resolve_pspf_joint_repeated_result
 
 
 METHOD_LABELS = {
@@ -290,20 +290,20 @@ def write_baseline_performance(
     output_root: str | Path,
 ) -> Path:
     """Write the single manuscript-facing four-row performance table."""
-    pspf = resolve_pspf_joint_result(contract)
+    pspf = resolve_pspf_joint_repeated_result(contract)
     if pspf is None:
-        raise HardContractError("the frozen PSPF v1.6.23 P+C comparator is unavailable")
+        raise HardContractError("the frozen PSPF v1.6.28 P+C comparator is unavailable")
     pspf_pair = _finite_metric_pair(pspf, "PSPF P+C sealed-test metrics")
     rows = [
         {
             "method": "PSPF P+C",
             "information_regime": INFORMATION_REGIMES["PSPF P+C"],
             "AUPRC": pspf_pair["AUPRC"],
-            "AUPRC_SD": np.nan,
+            "AUPRC_SD": pspf["AUPRC_SD"],
             "AUROC": pspf_pair["AUROC"],
-            "AUROC_SD": np.nan,
-            "n_runs": 1,
-            "aggregation": "single_frozen_run",
+            "AUROC_SD": pspf["AUROC_SD"],
+            "n_runs": pspf["n_runs"],
+            "aggregation": pspf["aggregation"],
         },
         *aggregate_baseline_performance(seed_metrics, contract.baseline_config["seeds"]),
     ]
@@ -325,3 +325,4 @@ def write_environment_manifest(config: dict[str, Any], output_root: str | Path) 
         },
         Path(output_root) / "audit" / "environment_snapshot.json",
     )
+

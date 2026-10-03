@@ -1,18 +1,21 @@
 # Release procedure
 
-Do not commit the local configuration or the formal results directory. The
-repository release contains source, documentation, the committed snapshot,
-tests, adapter checksums, and the final run report only.
+Do not commit local machine configuration or formal result directories.
+After a passed complete run, archive the formal files plus `RESULTS_README.md`
+and `SHA256SUMS.txt` with `tools/build_release_results.py`. The default asset
+name is `wu_2021_baseline_benchmark_v1.3.3_results.zip`.
 
-After a successful formal run, make one results archive containing the five
-formal output files plus `RESULTS_README.md` and `SHA256SUMS.txt`. The archive
-is a GitHub Release asset; creating a remote repository, uploading the asset,
-or pushing a branch is intentionally outside this project.
+Before publishing verify that:
 
-Before publishing, verify that:
+- the five-file allowlist and fairness audit passed;
+- sealed baseline scores total 74,214 rows (three methods x three seeds);
+- PSPF is the read-only v1.6.28 Joint comparator at seeds 17/42/101;
+- all four rows report mean and sample SD, excluding PSPF primary seed 4217;
+- any configured historical comparison passed evaluation identity checks;
+- the manifest has `delivery_version=1.3.3`, `execution_status=COMPLETE`, and
+  all nine method--seed runs; and
+- archive checksums and source artifact lineage are preserved.
 
-- the five-file output allowlist passed;
-- the fairness audit passed with 74,214 consolidated score rows;
-- the run manifest records frozen PSPF v1.6.23 rather than retraining;
-- the v1.2 regression gate passed; and
-- the archive checksum and asset name are recorded in `BASELINE_RUN_REPORT.md`.
+The 1.3.3 result is a complete new training run; historical values are retained
+only in `baseline_metric_differences.tsv` and are never used as optimization
+targets. PR review and merging remain separate from the local run audit.

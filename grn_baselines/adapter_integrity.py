@@ -1,4 +1,4 @@
-"""Hard integrity gate for the untouched v1.2 baseline method adapters."""
+"""Integrity gate for the audited baseline method adapters."""
 
 from __future__ import annotations
 
@@ -14,15 +14,19 @@ V12_ADAPTER_SHA256 = {
 }
 
 
+AUDITED_ADAPTER_SHA256 = {**V12_ADAPTER_SHA256, "genelink_adapter.py": "f9254bf06d97a541e61b1d8b7fa290f7d297047852361bb1d4f13e6bf330c0e1"}
+
+
 def verify_v12_adapter_integrity(project_root: str | Path | None = None) -> dict[str, str]:
     root = Path(project_root) if project_root is not None else Path(__file__).resolve().parents[1]
     methods = root / "grn_baselines" / "methods"
-    observed = {name: sha256_file(methods / name) for name in V12_ADAPTER_SHA256}
+    observed = {name: sha256_file(methods / name) for name in AUDITED_ADAPTER_SHA256}
     mismatches = {
         name: {"expected": expected, "observed": observed[name]}
-        for name, expected in V12_ADAPTER_SHA256.items()
+        for name, expected in AUDITED_ADAPTER_SHA256.items()
         if observed[name].casefold() != expected.casefold()
     }
     if mismatches:
-        raise HardContractError(f"baseline adapter bytes differ from audited v1.2 originals: {mismatches}")
+        raise HardContractError(f"baseline adapter bytes differ from audited correction branch: {mismatches}")
     return observed
+

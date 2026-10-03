@@ -19,7 +19,7 @@ import pandas as pd
 from .contracts import HardContractError, edge_hash, edge_set, sha256_file
 
 
-SNAPSHOT_NAME = "wu_2021_pspf_v1.6.23"
+SNAPSHOT_NAME = "wu_2021_pspf_v1.6.28"
 
 
 @dataclass(frozen=True)
@@ -113,7 +113,7 @@ def _array_digest(arrays: dict[str, np.ndarray]) -> str:
     return digest.hexdigest()
 
 
-def _read_manifest(root: Path) -> dict[str, Any]:
+def _read_manifest(root: Path, expected_version: str) -> dict[str, Any]:
     path = root / "manifest.json"
     if not path.is_file():
         raise HardContractError(f"committed PSPF contract manifest is absent: {path}")
@@ -123,8 +123,15 @@ def _read_manifest(root: Path) -> dict[str, Any]:
         raise HardContractError(f"committed PSPF contract manifest is invalid: {path}: {exc}") from exc
     if manifest.get("snapshot_format") != "wu_2021_pspf_contract_v1":
         raise HardContractError("unexpected frozen contract snapshot format")
-    if str(manifest.get("pspf_source_version")) != "1.6.23":
-        raise HardContractError("benchmark only accepts a PSPF v1.6.23 contract snapshot")
+    if str(manifest.get("pspf_source_version")) != expected_version:
+        raise HardContractError(f"benchmark requires a PSPF v{expected_version} contract snapshot")
+    if expected_version == "1.6.28":
+        if not {"repeated_joint_result_contract", "repeated_source_artifact_hashes"}.issubset(manifest):
+            raise HardContractError("v1.6.28 snapshot lacks repeated comparator provenance")
+        payload = {key: manifest[key] for key in ("semantic", "repeated_joint_result_contract", "repeated_source_artifact_hashes")}
+        actual = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")).hexdigest()
+        if actual != manifest.get("canonical_snapshot_sha256"):
+            raise HardContractError("v1.6.28 canonical snapshot digest differs from manifest")
     return manifest
 
 
@@ -132,6 +139,11 @@ def _verify_files(root: Path, manifest: dict[str, Any]) -> None:
     expected = manifest.get("files")
     if not isinstance(expected, dict) or not expected:
         raise HardContractError("frozen contract manifest has no file hashes")
+    required = {"contract_arrays.npz", "node_table.tsv", "tf_universe.tsv", "supervision_records.tsv", "development_prior_records.tsv", "final_prior_records.tsv"}
+    if manifest.get("pspf_source_version") == "1.6.28":
+        required |= {"repeated_seed_metrics.tsv", "repeated_joint_evaluation_audit.tsv"}
+    if not required.issubset(expected):
+        raise HardContractError("snapshot manifest lacks required file hashes")
     mismatches = {
         name: {"expected": value, "observed": sha256_file(root / name) if (root / name).is_file() else None}
         for name, value in expected.items()
@@ -164,9 +176,9 @@ def _supervision(frame: pd.DataFrame, positive_pairs: frozenset[tuple[int, int]]
     )
 
 
-def load_frozen_contract(root: Path | None = None) -> SnapshotContract:
+def load_frozen_contract(root: Path | None = None, *, expected_version: str = "1.6.28") -> SnapshotContract:
     root = (root or snapshot_root()).resolve()
-    manifest = _read_manifest(root)
+    manifest = _read_manifest(root, expected_version)
     _verify_files(root, manifest)
     arrays_path = root / "contract_arrays.npz"
     with np.load(arrays_path, allow_pickle=False) as loaded:
@@ -237,7 +249,7 @@ def load_frozen_contract(root: Path | None = None) -> SnapshotContract:
         test_eval_labels=arrays["test_evaluation_labels"].astype(np.int8),
         development_eval_audit=dict(stage_audits.get("development_evaluation", {})),
         test_eval_audit=dict(stage_audits.get("test_evaluation", {})),
-        isolation_audit={"status": "PASS", "source": "committed_v1.6.23_snapshot"},
+        isolation_audit={"status": "PASS", "source": f"exported_v{expected_version}_snapshot"},
         development_mask_audit=dict(stage_audits.get("development_mask", {})),
         final_mask_audit=dict(stage_audits.get("final_mask", {})),
         hashes=hashes,

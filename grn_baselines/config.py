@@ -43,15 +43,18 @@ def load_config(path: str | Path) -> tuple[dict[str, Any], Path]:
     config_path = Path(path).resolve()
     config = load_json(config_path)
     required = {
+        "delivery_version",
         "cohort",
         "cogaps_input_h5ad",
         "wu_preprocessing_root",
         "wu_raw_data_root",
         "human_tf_csv",
-        "pspf_v1623_frozen_root",
+        "pspf_v1628_frozen_root",
+        "pspf_v1628_repeated_seed_metrics",
+        "pspf_v1628_eval_revision_dir",
+        "pspf_contract_snapshot",
         "output_dir",
         "python_executable",
-        "v12_regression_results_dir",
         "seeds",
         "third_party_paths",
     }
@@ -60,7 +63,9 @@ def load_config(path: str | Path) -> tuple[dict[str, Any], Path]:
         raise HardContractError(f"baseline configuration is missing required keys: {missing}")
     if str(config["cohort"]) != "Wu_2021":
         raise HardContractError("this benchmark is restricted to cohort Wu_2021")
-    forbidden = sorted(key for key in config if "v1622" in key.casefold())
+    if str(config["delivery_version"]) != "1.3.3":
+        raise HardContractError("this benchmark requires delivery_version 1.3.3")
+    forbidden = sorted(key for key in config if any(version in key.casefold() for version in ("v1622", "v1623")))
     if forbidden:
         raise HardContractError(f"legacy PSPF comparator configuration is forbidden: {forbidden}")
     seeds = config["seeds"]
@@ -68,6 +73,17 @@ def load_config(path: str | Path) -> tuple[dict[str, Any], Path]:
         raise HardContractError("seeds must be a non-empty list of integers")
     if len(set(int(seed) for seed in seeds)) != len(seeds):
         raise HardContractError("seeds must be unique")
+    if seeds != [17, 42, 101]:
+        raise HardContractError("1.3.3 requires exactly seeds [17, 42, 101]")
+    project_root = config_path.parents[1]
+    for key in ("output_dir", "pspf_v1628_eval_revision_dir", "pspf_contract_snapshot"):
+        resolved = path_from_config(config, key, config_path)
+        try:
+            resolved.relative_to(project_root)
+        except ValueError as exc:
+            raise HardContractError(
+                f"{key} must remain inside the 1.3.3 project directory: {resolved}"
+            ) from exc
     return config, config_path
 
 

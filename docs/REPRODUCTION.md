@@ -30,3 +30,9 @@ The formal output directory must be new. On success it contains exactly:
 - `audit/sealed_test_scores.tsv.gz`
 - `audit/baseline_fairness_audit.json`
 - `audit/run_manifest.json`
+
+
+For the evaluation-mode correction, follow the targeted GENELink rerun in
+[the README](../README.md#corrected-genelink-rerun). Its partial output is
+audited separately; the historical complete-run equivalence instructions
+above do not apply to corrected GENELink scores.

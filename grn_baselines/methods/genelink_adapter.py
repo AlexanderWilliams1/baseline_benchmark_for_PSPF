@@ -96,6 +96,7 @@ def _score(
     *,
     batch_size: int,
 ) -> np.ndarray:
+    model.eval()
     values: list[np.ndarray] = []
     with torch.no_grad():
         for start in range(0, len(edges), batch_size):
@@ -361,3 +362,4 @@ def run_genelink_seed(
         adapter_manifest,
         output_root,
     )
+

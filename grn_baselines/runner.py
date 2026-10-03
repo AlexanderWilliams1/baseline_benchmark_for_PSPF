@@ -242,6 +242,12 @@ def _post_run_fairness_checks(contract: Any, output_root: Path) -> dict[str, Any
     seed_metrics = read_seed_metrics(metrics_path)
     score_frame = pd.read_csv(scores_path, sep="\t", compression="gzip")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    partial = manifest.get("execution_status") == "PARTIAL"
+    declared_method = manifest.get("partial_method")
+    if partial:
+        if declared_method not in METHOD_LABELS:
+            return {"status": "FAIL", "available": True, "reason": "invalid partial method"}
+        methods = (METHOD_LABELS[declared_method],)
     expected_pairs = {(method, seed) for method in methods for seed in seeds}
     observed_pairs = {(str(row.method), int(row.seed)) for row in seed_metrics.itertuples(index=False)}
     score_pairs = {(str(row.method), int(row.seed)) for row in score_frame.itertuples(index=False)}
@@ -284,7 +290,7 @@ def _post_run_fairness_checks(contract: Any, output_root: Path) -> dict[str, Any
             ) and str(metric_row["test_evaluation_sha256"]).casefold() == contract.hashes["test_evaluation_sha256"].casefold()
     refit_checks: dict[str, bool] = {}
     run_records = manifest.get("method_seed_runs", {})
-    for method in ("GENELink", "PMF-GRN"):
+    for method in (name for name in ("GENELink", "PMF-GRN") if name in methods):
         for seed in seeds:
             key = f"{method}/seed_{seed}"
             record = run_records.get(key, {})
@@ -314,7 +320,8 @@ def _post_run_fairness_checks(contract: Any, output_root: Path) -> dict[str, Any
         "method_seed_run_count": len(run_records) == len(expected_pairs),
     }
     return {
-        "status": "PASS" if all(checks.values()) else "FAIL",
+        "status": ("PASS_PARTIAL" if partial else "PASS") if all(checks.values()) else "FAIL",
+        "scope": list(methods),
         "available": True,
         "checks": checks,
         "score_group_checks": group_checks,
@@ -624,6 +631,8 @@ def run_method(config_path: str | Path, method: str) -> int:
     _ensure_output(root)
     if method not in {"grnboost2", "genelink", "pmf_grn"}:
         raise HardContractError(f"unknown baseline method: {method}")
+    _require_clean_formal_output(root)
+    verify_v12_adapter_integrity(_project_root())
     contract = build_wu_pspf_contract(config, resolved_config_path)
     expression = load_cogaps_expression(config["cogaps_input_h5ad"])
     all_results: list[dict[str, Any]] = []
@@ -648,6 +657,7 @@ def run_method(config_path: str | Path, method: str) -> int:
         {"status": "not_run", "reason": "partial_method_execution"},
     )
     manifest["execution_status"] = "PARTIAL"
+    manifest["partial_method"] = method
     atomic_json(manifest, root / "audit" / "run_manifest.json")
     fairness = _fairness_audit(contract, root)
     atomic_json(fairness, root / "audit" / "baseline_fairness_audit.json")
@@ -711,3 +721,4 @@ def run_all(config_path: str | Path) -> int:
     atomic_json(fairness, root / "audit" / "baseline_fairness_audit.json")
     atomic_json(manifest, root / "audit" / "run_manifest.json")
     return 0
+

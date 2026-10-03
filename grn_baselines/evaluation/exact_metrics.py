@@ -16,7 +16,7 @@ def metric_row(
     precision_k: int,
     sample_weights: np.ndarray | None = None,
 ) -> dict[str, Any]:
-    """Match the frozen PSPF v1.6.23 metric definition and stable tie ordering."""
+    """Calculate ranking metrics with fractional inclusion of boundary ties."""
     labels = np.asarray(labels, dtype=int)
     scores = np.asarray(scores, dtype=float)
     weights = np.ones(len(labels), dtype=np.float64) if sample_weights is None else np.asarray(sample_weights, dtype=np.float64)
@@ -26,10 +26,16 @@ def metric_row(
         raise ValueError("Metric scores must be finite; metric weights must be finite and positive")
     if len(np.unique(labels)) != 2:
         raise ValueError("Evaluation labels require both held-out positives and sampled unlabeled")
-    order = np.argsort(-scores, kind="mergesort")
+    if int(precision_k) <= 0 or not np.isfinite(scores).all():
+        raise ValueError("precision_k must be positive and scores must be finite")
     k = min(int(precision_k), len(labels))
-    top = order[:k]
-    top_weight = weights[top]
+    cutoff = np.sort(scores)[-k]
+    above = scores > cutoff
+    boundary = scores == cutoff
+    inclusion = above.astype(np.float64)
+    inclusion[boundary] = (k - int(above.sum())) / int(boundary.sum())
+    selected_weight = weights * inclusion
+    selected_positive_mass = float(np.sum(selected_weight * labels))
     positive_mass = max(float(weights[labels == 1].sum()), np.finfo(float).eps)
     return {
         "model_name": model_name,
@@ -44,7 +50,9 @@ def metric_row(
         "effective_weight": float(weights.sum()),
         "AUPRC": float(average_precision_score(labels, scores, sample_weight=weights)),
         "AUROC": float(roc_auc_score(labels, scores, sample_weight=weights)),
-        "precision_at_k": float(np.sum(top_weight * labels[top]) / np.sum(top_weight)),
-        "recall_at_k": float(np.sum(top_weight * labels[top]) / positive_mass),
+        "precision_at_k": float(selected_positive_mass / np.sum(selected_weight)),
+        "top_k_tie_policy": "fractional_inclusion_of_boundary_tie",
+        "recall_at_k": float(selected_positive_mass / positive_mass),
         "k": int(k),
     }
+

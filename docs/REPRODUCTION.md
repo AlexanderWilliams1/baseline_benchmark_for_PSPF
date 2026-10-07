@@ -1,43 +1,41 @@
-# Reproduction guide
+# Reproduction checklist
 
-Use the original Python environment and local inputs. This repository does
-not download or substitute research data, change dependencies, or train PSPF.
+The canonical, step-by-step reproduction runbook is the repository
+[README](../README.md). Use that document for environment setup, local input
+configuration, PSPF contract export, evaluation revision, preflight, execution,
+expected outputs, and acceptance criteria.
 
-1. Preserve the existing local model configuration, training settings, seeds
-   `[17,42,101]`, and all previous result directories.
-2. Configure `pspf_v1628_frozen_root`, `pspf_v1628_repeated_seed_metrics`,
-   `pspf_contract_snapshot`, and the separate evaluation-revision directory;
-   see [CONTRACT.md](CONTRACT.md) for export/verification.
-3. Set a new 1.3.3 output directory under this checkout and isolate all caches
-   and temporary paths under this checkout.
-4. Run preflight and require `PREFLIGHT_PASS` with exit code 0.
-5. Run the complete `--method all` entry point once.
+This file is intentionally short so that there is only one authoritative run
+sequence.
+
+## Complete benchmark checklist
+
+From the repository root:
+
+1. Create the clean Conda environment and install `requirements.txt`.
+2. Copy `config/baseline_config.example.json` to
+   `config/baseline_config.local.json`.
+3. Set all required `WU_BASELINE_*` environment variables documented in the
+   README.
+4. Export or verify the compact PSPF v1.6.28 contract.
+5. Recalculate the local PSPF evaluation revision.
+6. Run preflight and require `PREFLIGHT_PASS`.
+7. Run the complete benchmark:
 
 ```powershell
-./run_wu_baselines.ps1 -Preflight
-./run_wu_baselines.ps1 -Method all
+.\run_wu_baselines.ps1 -Method all
 ```
 
-Preflight verifies the audited adapter bytes, original expression/raw-count
-alignment, v1.6.28 snapshot and source provenance, three repeated Joint scores,
-and same ordered evaluation population. Before training, the method runner
-also resolves the PSPF repeated comparator so absent inputs fail immediately.
+8. Require all nine method-seed runs and final
+   `execution_status=COMPLETE`.
 
-The complete run is `COMPLETE` only when all nine method--seed combinations,
-the PSPF repeated comparator, input/split/label identities, final refits, and
-the output allowlist pass. Historical metric differences are recorded without
-requiring equality and without changing training.
+The registered benchmark seeds are exactly `17`, `42`, and `101`.
 
-The complete output has:
+## Detailed audit logic
 
-- `comparison/baseline_performance.tsv`
-- `audit/baseline_seed_metrics.tsv`
-- `audit/sealed_test_scores.tsv.gz`
-- `audit/baseline_metric_differences.tsv`
-- `audit/baseline_fairness_audit.json`
-- `audit/run_manifest.json`
+See [CONTRACT.md](CONTRACT.md) for the PSPF comparator and integrity checks.
+See [RELEASE.md](RELEASE.md) for release-specific notes.
 
-All four performance rows use mean and sample SD from seeds 17/42/101.
-Per-seed historical deltas, when configured, are stored in the run manifest.
-Changed metrics or selected epochs are recorded, not forced to match v1.2;
-changed evaluation identities are failures. No original result is overwritten.
+Scientific inputs, the frozen PSPF release, and historical reference results
+remain read-only. Generated outputs, local configuration, caches, logs, and
+machine-specific paths must not be committed.

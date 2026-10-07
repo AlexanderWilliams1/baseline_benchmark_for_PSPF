@@ -12,6 +12,8 @@ from grn_baselines.reporting import SEALED_SCORE_COLUMNS, SEED_METRIC_COLUMNS
 from grn_baselines.regression import audit_historical_difference
 from test_pspf_repeated import repeated_case, make_bridge_fixture, dump
 
+pytestmark = pytest.mark.external
+
 
 def load_tool(name):
     path = Path(__file__).resolve().parents[1] / "tools" / f"{name}.py"

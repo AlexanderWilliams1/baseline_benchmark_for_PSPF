@@ -13,6 +13,123 @@ every development/test score), fractional inclusion of all ties at the
 precision@100 boundary, and the fixed AUPRC/AUROC definitions. Development
 evaluation selects epochs; the test set is never used for selection or tuning.
 
+## Project structure
+
+```text
+baseline_benchmark_for_PSPF/
+├── README.md                          # benchmark scope, setup, and reproduction guide
+├── pyproject.toml                     # Python package metadata and dependency declaration
+├── run_wu_baselines.ps1               # preflight and complete benchmark entry point
+├── CHECKSUMS.md                       # tracked release checksum record
+├── LICENSE
+├── NOTICE
+│
+├── config/
+│   └── baseline_config.example.json   # tracked template for local benchmark paths/settings
+│
+├── grn_baselines/                     # benchmark implementation
+│   ├── cli.py                         # command-line entry point
+│   ├── config.py                      # configuration loading and validation
+│   ├── contracts.py                   # shared benchmark contracts
+│   ├── frozen_contract.py             # PSPF frozen-contract validation
+│   ├── runner.py                      # end-to-end benchmark orchestration
+│   ├── raw_counts.py                  # Wu raw-count loading/validation
+│   ├── wu_expression.py               # Wu expression handling
+│   ├── negative_sampling.py           # shared negative-sampling logic
+│   ├── pspf_bridge.py                 # read-only PSPF comparator bridge
+│   ├── pspf_repeated.py               # PSPF repeated-seed verification
+│   ├── reporting.py                   # audit/result report assembly
+│   ├── regression.py                  # regression/fairness checks
+│   ├── adapter_integrity.py           # third-party adapter integrity checks
+│   ├── smoke.py                       # lightweight runtime checks
+│   │
+│   ├── evaluation/
+│   │   ├── common_evaluator.py        # shared sealed-test evaluation
+│   │   └── exact_metrics.py           # fixed metric and tie-handling definitions
+│   │
+│   └── methods/
+│       ├── genelink_adapter.py        # GENELink adapter
+│       ├── grnboost2_adapter.py       # GRNBoost2 adapter
+│       └── pmf_grn_adapter.py         # PMF-GRN adapter
+│
+├── third_party/                       # vendored upstream method sources
+│   ├── arboreto/
+│   ├── genelink/
+│   └── pmf_grn/
+│
+├── tools/                             # contract export, metric revision, and release verification
+├── tests/                             # unit, contract, fairness, and runtime-isolation tests
+├── docs/                              # contract, release, and reproduction notes
+└── .github/
+    └── workflows/
+        └── ci.yml                     # repository CI
+```
+
+Generated runtime caches, local configuration, model checkpoints, and formal
+benchmark results are intentionally not part of the tracked project tree.
+
+## Software requirements
+
+This repository is Python-only. No R installation is required. Keep the Conda
+environment name `general`, matching the main PSPF repository and the benchmark
+runner configuration.
+
+Choose one environment route before running the benchmark:
+
+- **Option 1 / archived Conda environment:** preferred for reproducing the study software environment.
+- **Option 2 / manual Conda setup:** create a fresh Conda environment and install this repository from `pyproject.toml`.
+- **Windows PowerShell:** required by the tracked benchmark wrapper.
+
+## Environment setup
+
+Two setup options are provided. For the closest reproduction of the study
+environment, use the archived Conda environment.
+
+### Option 1: Archived Conda environment (preferred)
+
+The PSPF study Conda environment is archived on Zenodo:
+
+[PSPF archived Conda environment](https://doi.org/10.5281/zenodo.23060002)
+
+Use this archived environment in preference to reconstructing the environment
+manually, especially for numerical reproduction or automated/agent-based
+reproduction.
+
+Download the environment archive from the Zenodo record and restore it so that
+Conda exposes the environment as `general`. The exact extraction command
+depends on the archive format distributed in the record; do not substitute a
+newly solved environment for the archived one when exact software reproduction
+is the goal.
+
+After restoring the archived environment, verify it with:
+
+```powershell
+conda env list
+conda run -n general python --version
+conda run -n general python -c "import anndata, h5py, numpy, pandas, pyro, scipy, sklearn, torch; print('baseline environment import check: PASS')"
+conda run -n general python -m pytest -q
+```
+
+### Option 2: Manual Conda setup
+
+This route creates a fresh Conda environment and installs the dependencies
+declared by this repository's `pyproject.toml`.
+
+From the repository root:
+
+```powershell
+conda create -n general python=3.12 pip -y
+conda activate general
+python -m pip install -e ".[test]"
+python -m pip check
+python -m pytest -q
+python -c "import anndata, h5py, numpy, pandas, pyro, scipy, sklearn, torch; print('baseline environment import check: PASS')"
+```
+
+The benchmark continues to use the same `general` environment referenced by
+`WU_BASELINE_PYTHON`; no R, Bioconductor, or `renv` setup is used by this
+repository.
+
 ## Inputs and write isolation
 
 Use the original Anaconda `general` environment and the actual local Wu input

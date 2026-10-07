@@ -1,7 +1,6 @@
 import hashlib
 import json
 import shutil
-from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -16,16 +15,19 @@ from grn_baselines.pspf_repeated import audit_repeated_joint
 from grn_baselines.reporting import write_baseline_performance, SEED_METRIC_COLUMNS
 
 
+pytestmark = pytest.mark.external
+
+
 def dump(value, path):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(value, sort_keys=True) + "\n", encoding="utf-8")
 
 
 @pytest.fixture
-def repeated_case(tmp_path):
+def repeated_case(tmp_path, external_frozen_contract_root):
     # The archived arrays provide a realistic evaluation population; all scores
     # and source manifests below are synthetic test fixtures, never study data.
-    archived = Path(__file__).resolve().parents[1] / "frozen_contracts/wu_2021_pspf_v1.6.23"
+    archived = external_frozen_contract_root
     contract = load_frozen_contract(archived, expected_version="1.6.23")
     root = tmp_path / "repeated_seed_benchmark"
     root.mkdir()
@@ -219,7 +221,7 @@ def test_bridge_rejects_changed_artifact_even_if_metrics_match(repeated_case, tm
         resolve_pspf_joint_repeated_result(contract)
 
 
-def test_runtime_rejects_archived_snapshot_as_v1628():
-    root = Path(__file__).resolve().parents[1] / "frozen_contracts/wu_2021_pspf_v1.6.23"
+def test_runtime_rejects_archived_snapshot_as_v1628(external_frozen_contract_root):
+    root = external_frozen_contract_root
     with pytest.raises(HardContractError, match="v1.6.28"):
         load_frozen_contract(root)

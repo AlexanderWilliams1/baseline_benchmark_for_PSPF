@@ -8,8 +8,8 @@ from grn_baselines.frozen_contract import load_frozen_contract
 pytestmark = pytest.mark.external
 
 
-def test_archived_snapshot_is_self_contained_and_complete(external_frozen_contract_root):
-    historical_root = external_frozen_contract_root
+def test_archived_snapshot_is_self_contained_and_complete(zenodo_v1623_contract_root):
+    historical_root = zenodo_v1623_contract_root
     contract = load_frozen_contract(historical_root, expected_version="1.6.23")
     assert contract.snapshot_root == historical_root
     assert contract.gene_index.num_nodes == 960
@@ -20,8 +20,8 @@ def test_archived_snapshot_is_self_contained_and_complete(external_frozen_contra
     assert contract.hashes["candidate_sha256"] == "4c4676ce0528c87dd4ccabbb705227e243e1584f0929f05067eed1222e21820f"
 
 
-def test_complete_u_evaluation_and_stage_masks_are_preserved(external_frozen_contract_root):
-    historical_root = external_frozen_contract_root
+def test_complete_u_evaluation_and_stage_masks_are_preserved(zenodo_v1623_contract_root):
+    historical_root = zenodo_v1623_contract_root
     contract = load_frozen_contract(historical_root, expected_version="1.6.23")
     expected = np.concatenate([contract.split.test, contract.candidate_universe.pools["test"].unlabeled_edges], axis=0)
     assert np.array_equal(contract.test_eval_edges, expected)

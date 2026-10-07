@@ -131,6 +131,7 @@ WU_BASELINE_PYTHON
 
 WU_BASELINE_PSPF_FROZEN_ROOT
 WU_BASELINE_PSPF_REPEATED_METRICS
+WU_BASELINE_PSPF_SOURCE_ZIP
 WU_BASELINE_HISTORICAL_RESULTS_DIR
 ```
 
@@ -147,6 +148,7 @@ $env:WU_BASELINE_TF_CSV = "C:/path/to/independent_tf_census.csv"
 
 $env:WU_BASELINE_PSPF_FROZEN_ROOT = "C:/path/to/PSPF/v1_6_28"
 $env:WU_BASELINE_PSPF_REPEATED_METRICS = "C:/path/to/repeated_seed_metrics.tsv"
+$env:WU_BASELINE_PSPF_SOURCE_ZIP = "C:/path/to/PSPF_v1.6.28_source.zip"
 $env:WU_BASELINE_HISTORICAL_RESULTS_DIR = "C:/path/to/historical_baseline_results"
 $env:WU_BASELINE_OUTPUT_DIR = (Join-Path (Get-Location) "output")
 ```

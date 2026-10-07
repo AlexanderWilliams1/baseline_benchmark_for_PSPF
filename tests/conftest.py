@@ -5,7 +5,7 @@ import pytest
 
 
 @pytest.fixture(scope="session")
-def external_frozen_contract_root() -> Path:
+def zenodo_v1623_contract_root() -> Path:
     value = os.environ.get("WU_BASELINE_TEST_FROZEN_ROOT")
     if not value:
         pytest.fail(

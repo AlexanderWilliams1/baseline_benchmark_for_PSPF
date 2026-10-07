@@ -46,9 +46,10 @@ never trains a model. Normal benchmarking and summary do not import PSPF.
 
 The local archive used for this project is named `v1_6_28`; the bridge verifies
 the release manifest and recorded v1.6.28 artifact hashes rather than trusting
-the directory spelling. The committed v1.6.23 snapshot is retained for
-historical inspection and loader tests. Production bridge calls always require
-v1.6.28. If required v1.6.28 inputs or repeat artifacts are absent,
+the directory spelling. The v1.6.23 historical fixture is an externally distributed immutable frozen
+input used only by tests marked `external`; it is not committed to this
+repository. Production bridge calls always require v1.6.28. If required v1.6.28
+inputs or repeat artifacts are absent,
 export/preflight stops; there is no relabeling of v1.6.23 arrays or fallback to
 seed 4217.
 

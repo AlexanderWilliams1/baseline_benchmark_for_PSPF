@@ -1,4 +1,4 @@
-"""Runtime loader for the committed, minimal Wu_2021 PSPF contract snapshot.
+"""Runtime loader for a local Wu_2021 PSPF contract snapshot.
 
 The data model intentionally mirrors only the attributes consumed by the
 unchanged baseline adapters and their fairness audit.  It contains no PSPF
@@ -116,11 +116,11 @@ def _array_digest(arrays: dict[str, np.ndarray]) -> str:
 def _read_manifest(root: Path, expected_version: str) -> dict[str, Any]:
     path = root / "manifest.json"
     if not path.is_file():
-        raise HardContractError(f"committed PSPF contract manifest is absent: {path}")
+        raise HardContractError(f"frozen PSPF contract manifest is absent: {path}")
     try:
         manifest = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
-        raise HardContractError(f"committed PSPF contract manifest is invalid: {path}: {exc}") from exc
+        raise HardContractError(f"frozen PSPF contract manifest is invalid: {path}: {exc}") from exc
     if manifest.get("snapshot_format") != "wu_2021_pspf_contract_v1":
         raise HardContractError("unexpected frozen contract snapshot format")
     if str(manifest.get("pspf_source_version")) != expected_version:

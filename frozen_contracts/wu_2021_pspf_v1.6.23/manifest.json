@@ -1,0 +1,267 @@
+{
+  "canonical_snapshot_sha256": "e86ca5fd97a3d17a42e8194658711e21317961f130b3431c096daa84843460bf",
+  "files": {
+    "contract_arrays.npz": "e4769f1fbf20034795c4f1a4c53874a936edfb49b664dfd29a53a020ab25db0f",
+    "development_prior_records.tsv": "5e2b81edb55638afebc53281ee47b78269a9363e11e03596c0cfd1cab8561606",
+    "final_prior_records.tsv": "50a7419ca5fbc3c77ad42c555c5f338f1e4c2ccad1c682e91e031916abf0435f",
+    "node_table.tsv": "a51908de3686c15e85dca3cfd3306bed36a14aa811527295ccfd851d1d215541",
+    "supervision_records.tsv": "122f7b8b55488787b0dcf0ce13bdf2a23e7e74eaf92fbc4b7d9e9b8e27636e62",
+    "tf_universe.tsv": "b788f8ac02f3b8edb220016d37ff88f972abf89ef4bb3a843b9bb2bcdd7ee55d"
+  },
+  "frozen_asset_hashes": {
+    "candidate_sha256": "4c4676ce0528c87dd4ccabbb705227e243e1584f0929f05067eed1222e21820f",
+    "candidates": 82474,
+    "context_feature_count": 22,
+    "context_feature_policy": "CoGAPS and malignant-cell expression only",
+    "gene_index_sha256": "b30159550881a5bd961c59975cda1a64f98cf36110f5000571cf32c215f6acf4",
+    "nodes": 960,
+    "split_sha256": "00a373770e423b55e18535908575bca98918e713c1f683c884120622226273a4",
+    "tf_census_sha256": "1915673759b189359afc304110b66194c6352a1b1af6b0019ac6cb05e20bd341",
+    "tfs": 86
+  },
+  "joint_result_contract": {
+    "AUPRC": 0.0769328908111429,
+    "AUROC": 0.9041941903596222,
+    "evaluation_semantics": "held-out positive vs complete unique frozen unlabeled universe",
+    "model_name": "joint",
+    "n_examples": 8246,
+    "n_positive": 13
+  },
+  "prepared_input_sha256": {
+    "cogaps_consensus": "ca1d7a18066b6eb169d98189817583d1adce6d59d5a3b71075ebdeeefbd3368e",
+    "cogaps_realizations": "92fab3bb3a7a59724c04ffc5d68c9636ce9a8ac5508f0e24f6b88ff6dbb9fce0",
+    "collectri_edge_effects": "90c41b3f8f659609730bb269326c0e6e4b3fa9795fddc6fde6ae85b054a8697f",
+    "direct_priors": "0855bdcc5d48db7e760d85f304a887d42d141f34661fde3c540bcbfedba16ca3",
+    "gene_table": "e6d9575541445db7312b8e83569f1928fafec78105d190599ad9d775f78ad13d",
+    "marker_gate": "8f6ea67315b6eab276d1de917182a932112aabbe024a99be75055b4adc82f8cb",
+    "supervision_labels": "6b6de29a10f75fb252b8b1f59fc27e9ee7f335c16661865a14f6eb3c86d7af38",
+    "tf_universe": "cf49036f82297482fbc96bb91ce4e9ef8bee00922ff86780ccba6498d641b8ce"
+  },
+  "provenance": "Exported read-only from frozen/v1.6.23; PSPF is a frozen comparator, never trained by this benchmark.",
+  "pspf_source_version": "1.6.23",
+  "pspf_source_zip": {
+    "name": "GRN_code_v1.6.23_peer_reproduction_verified.zip",
+    "sha256": "abb2568df4d96a49b1cd3aeed282a90d99fafa29748716b47511761ec5c36788"
+  },
+  "semantic": {
+    "array_sha256": "eae5e337d7145bb63b293a67eb31018a5ce6888322a6ce0ea4b50f4a65b13055",
+    "counts": {
+      "candidates": 82474,
+      "development_evaluation_edges": 8240,
+      "development_positives": 13,
+      "nodes": 960,
+      "test_evaluation_edges": 8246,
+      "test_positives": 13,
+      "tfs": 86
+    },
+    "hashes": {
+      "candidate_sha256": "4c4676ce0528c87dd4ccabbb705227e243e1584f0929f05067eed1222e21820f",
+      "development_evaluation_sha256": "35a0d9ef8a7f1145d3e8d25a65479338337e64dcd9d7ebc68bb6a559d75b0964",
+      "gene_index_sha256": "b30159550881a5bd961c59975cda1a64f98cf36110f5000571cf32c215f6acf4",
+      "split_sha256": "00a373770e423b55e18535908575bca98918e713c1f683c884120622226273a4",
+      "test_evaluation_sha256": "6171467830f179381ab2d6b573414cc3f242445364301a540dbfa4145ef99a96",
+      "tf_census_sha256": "1915673759b189359afc304110b66194c6352a1b1af6b0019ac6cb05e20bd341"
+    },
+    "stage_audits": {
+      "development_evaluation": {
+        "n_examples": 8240,
+        "n_positive": 13,
+        "n_unlabeled": 8227
+      },
+      "development_mask": {
+        "base_atomic_prior_rows": 1667,
+        "base_prior_pairs": 628,
+        "invisible_pair_count": 78,
+        "invisible_pair_sha256": "2dc07ade3ea6411189650332c30abfe6d54fe06aa566923ddcc175861238e8c6",
+        "invisible_pmid_count": 53,
+        "invisible_pmid_sha256": "8efb1e27529a0bb2c351a0a51a6c0b67305231f90700a553af73df5499a462b5",
+        "message_graph_and_decoder_feature_catalog": "same_stage_specific_catalog",
+        "removed_atomic_rows_by_pair": 209,
+        "removed_atomic_rows_by_pmid": 10,
+        "retained_atomic_prior_rows": 1448,
+        "retained_prior_pairs": 600,
+        "retained_unique_pmids": 940,
+        "stage": "development"
+      },
+      "final_mask": {
+        "base_atomic_prior_rows": 1667,
+        "base_prior_pairs": 628,
+        "invisible_pair_count": 52,
+        "invisible_pair_sha256": "8f5f1679cb58d11f0de720b4effdf054c6d6109fc6a1d3b1fc2ff182275819bc",
+        "invisible_pmid_count": 35,
+        "invisible_pmid_sha256": "88a8196a3f04d0a53f3bf30391cdba869a8dfa595536081c503e93d29a133902",
+        "message_graph_and_decoder_feature_catalog": "same_stage_specific_catalog",
+        "removed_atomic_rows_by_pair": 165,
+        "removed_atomic_rows_by_pmid": 8,
+        "retained_atomic_prior_rows": 1494,
+        "retained_prior_pairs": 608,
+        "retained_unique_pmids": 967,
+        "stage": "final"
+      },
+      "split": {
+        "actual_in_degree_bins": 3,
+        "actual_out_degree_bins": 1,
+        "assignment_strategy": "per_stratum_weighted_schedule_v1",
+        "benchmark_role": "primary_transductive",
+        "degree_bins_requested": 10,
+        "degree_bucket_counts": [
+          {
+            "positive_edges": 4,
+            "source_degree_bin": 0,
+            "split": "calibration",
+            "target_degree_bin": 0
+          },
+          {
+            "positive_edges": 1,
+            "source_degree_bin": 0,
+            "split": "calibration",
+            "target_degree_bin": 1
+          },
+          {
+            "positive_edges": 8,
+            "source_degree_bin": 0,
+            "split": "calibration",
+            "target_degree_bin": 2
+          },
+          {
+            "positive_edges": 4,
+            "source_degree_bin": 0,
+            "split": "development",
+            "target_degree_bin": 0
+          },
+          {
+            "positive_edges": 1,
+            "source_degree_bin": 0,
+            "split": "development",
+            "target_degree_bin": 1
+          },
+          {
+            "positive_edges": 8,
+            "source_degree_bin": 0,
+            "split": "development",
+            "target_degree_bin": 2
+          },
+          {
+            "positive_edges": 3,
+            "source_degree_bin": 0,
+            "split": "test",
+            "target_degree_bin": 0
+          },
+          {
+            "positive_edges": 1,
+            "source_degree_bin": 0,
+            "split": "test",
+            "target_degree_bin": 1
+          },
+          {
+            "positive_edges": 9,
+            "source_degree_bin": 0,
+            "split": "test",
+            "target_degree_bin": 2
+          },
+          {
+            "positive_edges": 28,
+            "source_degree_bin": 0,
+            "split": "train",
+            "target_degree_bin": 0
+          },
+          {
+            "positive_edges": 10,
+            "source_degree_bin": 0,
+            "split": "train",
+            "target_degree_bin": 1
+          },
+          {
+            "positive_edges": 61,
+            "source_degree_bin": 0,
+            "split": "train",
+            "target_degree_bin": 2
+          }
+        ],
+        "degree_reference": "independent direct-prior evidence graph",
+        "dyad_overlap_counts": {
+          "calibration__test": 0,
+          "development__calibration": 0,
+          "development__test": 0,
+          "train__calibration": 0,
+          "train__development": 0,
+          "train__test": 0
+        },
+        "endpoint_overlap_counts": {
+          "calibration__test": 960,
+          "development__calibration": 960,
+          "development__test": 960,
+          "train__calibration": 960,
+          "train__development": 960,
+          "train__test": 960
+        },
+        "endpoint_overlap_is_expected": true,
+        "joint_degree_tv_by_split": {
+          "calibration": 0.025083612040133776,
+          "development": 0.025083612040133776,
+          "test": 0.06911928651059084,
+          "train": 0.007026789635485302
+        },
+        "label_source_overlap_across_splits": 1,
+        "label_sources": 1,
+        "maximum_joint_degree_tv": 0.06911928651059084,
+        "maximum_ratio_error": 0.017391304347826098,
+        "method": "deterministic_dyad_degree_stratified_v2",
+        "node_assignment_phase": 0,
+        "observed_positive_fractions": {
+          "calibration": 0.09420289855072464,
+          "development": 0.09420289855072464,
+          "test": 0.09420289855072464,
+          "train": 0.717391304347826
+        },
+        "observed_retained_positive_fractions": {
+          "calibration": 0.09420289855072464,
+          "development": 0.09420289855072464,
+          "test": 0.09420289855072464,
+          "train": 0.717391304347826
+        },
+        "positive_counts": {
+          "calibration": 13,
+          "development": 13,
+          "test": 13,
+          "train": 99
+        },
+        "publication_group_overlap_across_splits": 0,
+        "publication_groups": 201,
+        "quarantine_fraction": 0.0,
+        "quarantined_positive_edges": 0,
+        "retained_positive_counts": {
+          "calibration": 13,
+          "development": 13,
+          "test": 13,
+          "train": 99
+        },
+        "target_positive_fractions": {
+          "calibration": 0.1,
+          "development": 0.1,
+          "test": 0.1,
+          "train": 0.7
+        }
+      },
+      "test_evaluation": {
+        "n_examples": 8246,
+        "n_positive": 13,
+        "n_unlabeled": 8233
+      }
+    },
+    "table_sha256": {
+      "development_prior_records.tsv": "5e2b81edb55638afebc53281ee47b78269a9363e11e03596c0cfd1cab8561606",
+      "final_prior_records.tsv": "50a7419ca5fbc3c77ad42c555c5f338f1e4c2ccad1c682e91e031916abf0435f",
+      "node_table.tsv": "a51908de3686c15e85dca3cfd3306bed36a14aa811527295ccfd851d1d215541",
+      "supervision_records.tsv": "122f7b8b55488787b0dcf0ce13bdf2a23e7e74eaf92fbc4b7d9e9b8e27636e62",
+      "tf_universe.tsv": "b788f8ac02f3b8edb220016d37ff88f972abf89ef4bb3a843b9bb2bcdd7ee55d"
+    }
+  },
+  "snapshot_format": "wu_2021_pspf_contract_v1",
+  "source_artifact_hashes": {
+    "frozen_asset_hashes.json": "4a903984ca7933f2ca586445497713f413c669857a8b339495dc813cc460f97f",
+    "prepared_inputs_manifest.json": "00335f2f3b21d7f9218d4c96d79f4e578197134bc84fae6423ee7c7379ace569",
+    "run_config.generated.json": "88e89514e7cafaba59a4797c49aedfdce35814405eb7c82014f87d5f555693bd",
+    "sealed_test_metrics.tsv": "8d91476ecf921af679b841280fcd241c5f20b83425d869f103ec8b2fe41d35bf"
+  }
+}

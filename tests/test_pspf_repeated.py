@@ -24,10 +24,10 @@ def dump(value, path):
 
 
 @pytest.fixture
-def repeated_case(tmp_path, external_frozen_contract_root):
+def repeated_case(tmp_path, zenodo_v1623_contract_root):
     # The archived arrays provide a realistic evaluation population; all scores
     # and source manifests below are synthetic test fixtures, never study data.
-    archived = external_frozen_contract_root
+    archived = zenodo_v1623_contract_root
     contract = load_frozen_contract(archived, expected_version="1.6.23")
     root = tmp_path / "repeated_seed_benchmark"
     root.mkdir()
@@ -221,7 +221,7 @@ def test_bridge_rejects_changed_artifact_even_if_metrics_match(repeated_case, tm
         resolve_pspf_joint_repeated_result(contract)
 
 
-def test_runtime_rejects_archived_snapshot_as_v1628(external_frozen_contract_root):
-    root = external_frozen_contract_root
+def test_runtime_rejects_archived_snapshot_as_v1628(zenodo_v1623_contract_root):
+    root = zenodo_v1623_contract_root
     with pytest.raises(HardContractError, match="v1.6.28"):
         load_frozen_contract(root)

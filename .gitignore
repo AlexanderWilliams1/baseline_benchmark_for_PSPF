@@ -35,7 +35,8 @@ logs/
 *.ckpt
 release/
 
-# Locally exported v1.6.28 contract; publish only after independent verification.
+# Local or externally downloaded frozen contracts (never publish payloads here).
+frozen_contracts/wu_2021_pspf_v1.6.23/
 frozen_contracts/wu_2021_pspf_v1.6.28/
 baseline_wu_v1.3.2_results*/
 run_logs/

@@ -7,6 +7,8 @@ from grn_baselines.frozen_contract import load_frozen_contract
 from test_pspf_repeated import repeated_case, make_bridge_fixture
 from test_existing_results_summary import load_tool
 
+pytestmark = pytest.mark.external
+
 
 def reconstructed_source(contract):
     root = Path(contract.baseline_config["pspf_v1628_frozen_root"])

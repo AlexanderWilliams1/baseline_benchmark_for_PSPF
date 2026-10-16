@@ -105,11 +105,29 @@ Verify the main benchmark imports:
 python -c "import anndata, numpy, pandas, scipy, sklearn, torch, torch_geometric, pyro, dask, distributed; print('baseline environment import check: PASS')"
 ```
 
-Run the unit tests:
+Run the self-contained unit tests:
 
 ```powershell
 python -m pytest -m "not external" -q
 ```
+
+The repository intentionally contains no frozen scientific-input payload. The
+external frozen-contract tests are excluded from this command.
+
+### External frozen-contract tests
+
+Obtain the immutable, versioned Wu_2021 PSPF v1.6.23 frozen-input archive from
+the project Zenodo record, verify its published checksum, and extract the
+complete archive outside this checkout. The extracted directory must contain
+`manifest.json`, `contract_arrays.npz`, and the five contract TSV files.
+
+```powershell
+$env:WU_BASELINE_TEST_FROZEN_ROOT = "C:/path/to/wu_2021_pspf_v1.6.23"
+python -m pytest -m external -q
+```
+
+The loader verifies every payload-file hash against `manifest.json`; do not
+copy the frozen-input payload into this Git repository.
 
 ## 3. Configure the local inputs
 

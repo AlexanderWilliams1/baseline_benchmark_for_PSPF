@@ -60,7 +60,7 @@ def write_results(path, contract, methods, config, *, partial=False, shift=0):
 def summary_case(repeated_case, tmp_path):
     contract = make_bridge_fixture(repeated_case, tmp_path)
     config = {**contract.baseline_config, "delivery_version": "1.3.3",
-              "pspf_v1628_eval_revision_dir": str(tmp_path / "evaluation_revision"),
+              "pspf_v1629_eval_revision_dir": str(tmp_path / "evaluation_revision"),
               "output_dir": str(tmp_path / "summary"), "python_executable": "python",
               "cogaps_input_h5ad": "unused.h5ad", "wu_preprocessing_root": "unused", "wu_raw_data_root": "unused",
               "human_tf_csv": "unused.csv", "third_party_paths": {}, "genelink": {}, "grnboost2": {}, "pmf_grn": {}}
@@ -83,7 +83,7 @@ def test_existing_results_summary_runs_without_training(summary_case):
     assert manifest["training_performed"] is False
     assert manifest["execution_kind"] == "consolidated_existing_results"
     assert "pspf_v1623" not in manifest
-    assert manifest["pspf_v1628"]["seeds"] == [17, 42, 101]
+    assert manifest["pspf_v1629"]["seeds"] == [17, 42, 101]
     assert manifest["fairness_audit_status"] == "PASS"
     assert [r["result_role"] for r in manifest["result_sources"]] == ["corrected_genelink", "retained_archive"]
     assert all(Path(name).read_bytes() == data for name, data in before.items())

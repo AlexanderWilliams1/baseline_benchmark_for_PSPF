@@ -44,7 +44,7 @@ def repeated_case(tmp_path, zenodo_v1623_contract_root):
         metrics = evaluate_edges(contract.test_eval_labels, scores, model_name="joint", split_name="test", precision_k=100)
         config_path = run / "run_config.used.json"
         dump({"training": {"seed": seed}}, config_path)
-        dump({"status": "COMPLETE", "release_version": "1.6.28", "cohort": "wu_2021", "seed": seed,
+        dump({"status": "COMPLETE", "release_version": "1.6.29", "cohort": "wu_2021", "seed": seed,
               "pi_run": 0.05, "config_sha256": sha256_file(config_path),
               "frozen_hyperparameters_sha256": "a" * 64,
               **{key: contract.hashes[key] for key in ("candidate_sha256", "split_sha256", "gene_index_sha256", "tf_census_sha256")}}, run / "run_manifest.json")
@@ -152,7 +152,7 @@ def make_bridge_fixture(case, tmp_path):
     audit_rows, summary, files = audit(case)
     shutil.copyfile(case.path, snapshot / "repeated_seed_metrics.tsv")
     audit_rows.to_csv(snapshot / "repeated_joint_evaluation_audit.tsv", sep="\t", index=False)
-    root = tmp_path / "v1.6.28"
+    root = tmp_path / "v1.6.29"
     primary = root / "cohort_runs/wu_2021"
     primary.mkdir(parents=True)
     prepared = tmp_path / "synthetic_input.tsv"
@@ -164,7 +164,7 @@ def make_bridge_fixture(case, tmp_path):
         "sealed_test_predictions.tsv": primary / "results/view_a/deterministic_models/sealed_test_predictions.tsv",
         "primary_view_a_manifest.json": primary / "results/view_a/view_a_manifest.json",
         "prepared_inputs_manifest.json": primary / "prepared_inputs/prepared_inputs_manifest.json",
-        "release_manifest.json": root / "v1_6_28_release_manifest.json",
+        "release_manifest.json": root / "v1_6_29_release_manifest.json",
     }
     manifest = json.loads((snapshot / "manifest.json").read_text())
     dump({"study": {"cohort": "wu_2021"}, "training": {"seed": 4217}, "inputs": {"fixture": str(prepared)}}, artifact_paths["run_config.generated.json"])
@@ -174,14 +174,14 @@ def make_bridge_fixture(case, tmp_path):
     predictions["label"] = case.contract.test_eval_labels
     artifact_paths["sealed_test_predictions.tsv"].parent.mkdir(parents=True, exist_ok=True)
     predictions.to_csv(artifact_paths["sealed_test_predictions.tsv"], sep="\t", index=False)
-    dump({"release_version": "1.6.28", "status": "COMPLETE", "repeated_benchmark_seeds": [17, 42, 101]}, artifact_paths["release_manifest.json"])
+    dump({"release_version": "1.6.29", "status": "COMPLETE", "repeated_benchmark_seeds": [17, 42, 101]}, artifact_paths["release_manifest.json"])
     for name in ("sealed_test_metrics.tsv", "prepared_inputs_manifest.json"):
         path = artifact_paths[name]
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("synthetic fixture\n")
     zip_path = root / "synthetic.zip"
     zip_path.write_bytes(b"synthetic source fixture")
-    manifest.update({"pspf_source_version": "1.6.28", "repeated_joint_result_contract": summary,
+    manifest.update({"pspf_source_version": "1.6.29", "repeated_joint_result_contract": summary,
                      "repeated_source_artifact_hashes": files,
                      "source_artifact_hashes": {name: sha256_file(path) for name, path in artifact_paths.items()},
                      "prepared_input_sha256": {"fixture": sha256_file(prepared)},
@@ -192,8 +192,8 @@ def make_bridge_fixture(case, tmp_path):
     manifest["canonical_snapshot_sha256"] = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
     dump(manifest, snapshot / "manifest.json")
     cfg = {"cohort": "Wu_2021", "seeds": [17, 42, 101], "pspf_contract_snapshot": str(snapshot),
-           "pspf_v1628_frozen_root": str(root), "pspf_v1628_repeated_seed_metrics": str(case.path),
-           "pspf_v1628_eval_revision_dir": str(tmp_path / "evaluation_revision")}
+           "pspf_v1629_frozen_root": str(root), "pspf_v1629_repeated_seed_metrics": str(case.path),
+           "pspf_v1629_eval_revision_dir": str(tmp_path / "evaluation_revision")}
     return build_wu_pspf_contract(cfg, tmp_path / "config.json")
 
 
@@ -221,7 +221,7 @@ def test_bridge_rejects_changed_artifact_even_if_metrics_match(repeated_case, tm
         resolve_pspf_joint_repeated_result(contract)
 
 
-def test_runtime_rejects_archived_snapshot_as_v1628(zenodo_v1623_contract_root):
+def test_runtime_rejects_archived_snapshot_as_v1629(zenodo_v1623_contract_root):
     root = zenodo_v1623_contract_root
-    with pytest.raises(HardContractError, match="v1.6.28"):
+    with pytest.raises(HardContractError, match="v1.6.29"):
         load_frozen_contract(root)

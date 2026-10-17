@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Recalculate primary PSPF v1.6.28 metrics into a local revision directory.
+"""Recalculate primary PSPF v1.6.29 metrics into a local revision directory.
 
 The frozen prediction, label, source metric, run-config, and release files are
 read-only.  Only the requested output directory is written.  The compact
@@ -27,11 +27,11 @@ from grn_baselines.evaluation.exact_metrics import metric_row  # noqa: E402
 from grn_baselines.frozen_contract import load_frozen_contract  # noqa: E402
 
 
-SOURCE_VERSION = "1.6.28"
+SOURCE_VERSION = "1.6.29"
 PREDICTIONS_RELATIVE = Path("cohort_runs/wu_2021/results/view_a/deterministic_models/sealed_test_predictions.tsv")
 METRICS_RELATIVE = Path("cohort_runs/wu_2021/results/view_a/deterministic_models/sealed_test_metrics.tsv")
 RUN_CONFIG_RELATIVE = Path("cohort_runs/wu_2021/run_config.generated.json")
-RELEASE_MANIFEST_RELATIVE = Path("v1_6_28_release_manifest.json")
+RELEASE_MANIFEST_RELATIVE = Path("v1_6_29_release_manifest.json")
 SCORE_COLUMNS = {
     "prior": "score_prior",
     "context": "score_context",
@@ -80,16 +80,16 @@ def recalculate(frozen_root: Path, snapshot: Path, output_root: Path) -> dict[st
     observed_edges = predictions[["source_id", "target_id"]].to_numpy(dtype=np.int64)
     observed_labels = predictions["label"].to_numpy(dtype=np.int8)
     if not np.array_equal(observed_edges, contract.test_eval_edges) or not np.array_equal(observed_labels, contract.test_eval_labels):
-        raise RuntimeError("frozen prediction edge order or labels differ from the v1.6.28 contract")
+        raise RuntimeError("frozen prediction edge order or labels differ from the v1.6.29 contract")
     expected_tf = [contract.gene_index.genes[int(value)] for value in contract.test_eval_edges[:, 0]]
     expected_target = [contract.gene_index.genes[int(value)] for value in contract.test_eval_edges[:, 1]]
     if predictions["tf"].astype(str).tolist() != [str(value) for value in expected_tf]:
-        raise RuntimeError("frozen prediction TF names differ from the v1.6.28 contract")
+        raise RuntimeError("frozen prediction TF names differ from the v1.6.29 contract")
     if predictions["target"].astype(str).tolist() != [str(value) for value in expected_target]:
-        raise RuntimeError("frozen prediction target names differ from the v1.6.28 contract")
+        raise RuntimeError("frozen prediction target names differ from the v1.6.29 contract")
     evaluation_sha256 = edge_hash(observed_edges, observed_labels)
     if evaluation_sha256.casefold() != contract.hashes["test_evaluation_sha256"].casefold():
-        raise RuntimeError("frozen prediction evaluation hash differs from the v1.6.28 contract")
+        raise RuntimeError("frozen prediction evaluation hash differs from the v1.6.29 contract")
 
     source_metrics = pd.read_csv(source_metrics_path, sep="\t", keep_default_na=False)
     run_config = _json(run_config_path)
@@ -99,9 +99,9 @@ def recalculate(frozen_root: Path, snapshot: Path, output_root: Path) -> dict[st
     actual_seed = int(training.get("seed"))
     declared_seeds = [int(value) for value in selection.get("seeds", [])]
     if declared_seeds != [17, 42, 101]:
-        raise RuntimeError(f"unexpected v1.6.28 declared benchmark seeds: {declared_seeds}")
+        raise RuntimeError(f"unexpected v1.6.29 declared benchmark seeds: {declared_seeds}")
     if release_manifest.get("release_version") != SOURCE_VERSION or release_manifest.get("status") != "COMPLETE":
-        raise RuntimeError("v1.6.28 release manifest is not complete")
+        raise RuntimeError("v1.6.29 release manifest is not complete")
 
     rows: list[dict[str, Any]] = []
     for model, score_column in SCORE_COLUMNS.items():
@@ -125,7 +125,7 @@ def recalculate(frozen_root: Path, snapshot: Path, output_root: Path) -> dict[st
     metrics_name = "revised_sealed_test_metrics.tsv"
     revised_frame.to_csv(output_root / metrics_name, sep="\t", index=False, lineterminator="\n")
     manifest = {
-        "format": "pspf_v1_6_28_evaluation_revision_v1",
+        "format": "pspf_v1_6_29_evaluation_revision_v1",
         "source_version": SOURCE_VERSION,
         "status": "COMPLETE",
         "source": {
@@ -159,7 +159,7 @@ def recalculate(frozen_root: Path, snapshot: Path, output_root: Path) -> dict[st
         "metric_rows": int(len(revised_frame)),
         "models": list(SCORE_COLUMNS),
         "notes": [
-            "AUPRC and AUROC were recalculated from frozen v1.6.28 predictions and labels.",
+            "AUPRC and AUROC were recalculated from frozen v1.6.29 predictions and labels.",
             "precision@100 and recall@100 fractionally include all scores tied at the cutoff.",
             "The original frozen metrics file was not modified.",
             "The PSPF comparison row is one frozen primary run, not a three-seed mean; the main table uses the separately audited repeated runs.",

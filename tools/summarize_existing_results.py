@@ -88,9 +88,9 @@ def summarize(config_path: Path, genelink_results: Path, archived_results: Path)
         "delivery_version": "1.3.3", "execution_status": "COMPLETE", "execution_kind": "consolidated_existing_results",
         "training_performed": False, "config_path": str(resolved), "config": config,
         "code_hash": _code_hash(_project_root()), "method_seed_runs": records, "result_sources": lineage,
-        "frozen_pspf_contract_snapshot": {"path": str(contract.snapshot.snapshot_root), "source_version": "1.6.28",
+        "frozen_pspf_contract_snapshot": {"path": str(contract.snapshot.snapshot_root), "source_version": "1.6.29",
                                           "canonical_snapshot_sha256": contract.snapshot.manifest["canonical_snapshot_sha256"]},
-        "pspf_v1628": {**pspf, "metrics_path": pspf["path"], "metrics_sha256": sha256_file(pspf["path"])},
+        "pspf_v1629": {**pspf, "metrics_path": pspf["path"], "metrics_sha256": sha256_file(pspf["path"])},
     })
     historical = audit_historical_difference(config, destination, resolved)
     manifest["historical_comparison"] = {

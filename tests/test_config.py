@@ -21,8 +21,8 @@ def test_environment_expansion_is_strict_and_machine_paths_stay_out_of_example(m
         "WU_BASELINE_RAW_UMI_ROOT": "C:/inputs/raw",
         "WU_BASELINE_CELL_METADATA_CSV": "C:/inputs/cells.csv",
         "WU_BASELINE_TF_CSV": "C:/inputs/tfs.csv",
-        "WU_BASELINE_PSPF_FROZEN_ROOT": "C:/frozen/v1.6.28",
-        "WU_BASELINE_PSPF_REPEATED_METRICS": "C:/frozen/v1.6.28/supplementary/repeated_seed_benchmark/repeated_seed_metrics.tsv",
+        "WU_BASELINE_PSPF_FROZEN_ROOT": "C:/frozen/v1.6.29",
+        "WU_BASELINE_PSPF_REPEATED_METRICS": "C:/frozen/v1.6.29/supplementary/repeated_seed_benchmark/repeated_seed_metrics.tsv",
         "WU_BASELINE_OUTPUT_DIR": str(root / "results" / "test_config"),
         "WU_BASELINE_PYTHON": "C:/python.exe",
         "WU_BASELINE_HISTORICAL_RESULTS_DIR": "C:/results/v13_reference",
@@ -30,5 +30,5 @@ def test_environment_expansion_is_strict_and_machine_paths_stay_out_of_example(m
     for key, value in values.items():
         monkeypatch.setenv(key, value)
     config, _ = load_config(root / "config" / "baseline_config.example.json")
-    assert config["pspf_v1628_frozen_root"] == values["WU_BASELINE_PSPF_FROZEN_ROOT"]
+    assert config["pspf_v1629_frozen_root"] == values["WU_BASELINE_PSPF_FROZEN_ROOT"]
     assert "${WU_BASELINE_" in (root / "config" / "baseline_config.example.json").read_text(encoding="utf-8")

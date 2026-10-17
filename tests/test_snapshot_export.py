@@ -11,7 +11,7 @@ pytestmark = pytest.mark.external
 
 
 def reconstructed_source(contract):
-    root = Path(contract.baseline_config["pspf_v1628_frozen_root"])
+    root = Path(contract.baseline_config["pspf_v1629_frozen_root"])
     config_path = root / "cohort_runs/wu_2021/run_config.generated.json"
     return {
         "config_path": config_path, "result_root": root / "cohort_runs/wu_2021/results",
@@ -31,14 +31,14 @@ def reconstructed_source(contract):
 
 def test_export_roundtrip_and_verify_preserve_read_only_sources(repeated_case, tmp_path, monkeypatch):
     contract = make_bridge_fixture(repeated_case, tmp_path)
-    root = Path(contract.baseline_config["pspf_v1628_frozen_root"])
+    root = Path(contract.baseline_config["pspf_v1629_frozen_root"])
     tool = load_tool("export_frozen_contract")
     monkeypatch.setattr(tool, "_build_contract", lambda _: reconstructed_source(contract))
     before = {str(p): p.read_bytes() for directory in (root, repeated_case.root) for p in directory.rglob("*") if p.is_file()}
     destination = tmp_path / "new_export"
     manifest = tool._export(root, destination, repeated_case.path, root / "synthetic.zip")
     loaded = load_frozen_contract(destination)
-    assert loaded.manifest["pspf_source_version"] == "1.6.28"
+    assert loaded.manifest["pspf_source_version"] == "1.6.29"
     assert manifest["repeated_joint_result_contract"]["n_runs"] == 3
     assert "joint_result_contract" not in manifest
     tool._verify(root, destination, repeated_case.path, root / "synthetic.zip")
@@ -49,7 +49,7 @@ def test_export_roundtrip_and_verify_preserve_read_only_sources(repeated_case, t
 
 def test_failed_export_leaves_no_partial_snapshot(repeated_case, tmp_path, monkeypatch):
     contract = make_bridge_fixture(repeated_case, tmp_path)
-    root = Path(contract.baseline_config["pspf_v1628_frozen_root"])
+    root = Path(contract.baseline_config["pspf_v1629_frozen_root"])
     tool = load_tool("export_frozen_contract")
     monkeypatch.setattr(tool, "_build_contract", lambda _: reconstructed_source(contract))
     path = root / "cohort_runs/wu_2021/results/view_a/view_a_manifest.json"

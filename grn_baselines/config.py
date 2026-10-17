@@ -49,9 +49,9 @@ def load_config(path: str | Path) -> tuple[dict[str, Any], Path]:
         "wu_preprocessing_root",
         "wu_raw_data_root",
         "human_tf_csv",
-        "pspf_v1628_frozen_root",
-        "pspf_v1628_repeated_seed_metrics",
-        "pspf_v1628_eval_revision_dir",
+        "pspf_v1629_frozen_root",
+        "pspf_v1629_repeated_seed_metrics",
+        "pspf_v1629_eval_revision_dir",
         "pspf_contract_snapshot",
         "output_dir",
         "python_executable",
@@ -76,7 +76,7 @@ def load_config(path: str | Path) -> tuple[dict[str, Any], Path]:
     if seeds != [17, 42, 101]:
         raise HardContractError("1.3.3 requires exactly seeds [17, 42, 101]")
     project_root = config_path.parents[1]
-    for key in ("output_dir", "pspf_v1628_eval_revision_dir", "pspf_contract_snapshot"):
+    for key in ("output_dir", "pspf_v1629_eval_revision_dir", "pspf_contract_snapshot"):
         resolved = path_from_config(config, key, config_path)
         try:
             resolved.relative_to(project_root)

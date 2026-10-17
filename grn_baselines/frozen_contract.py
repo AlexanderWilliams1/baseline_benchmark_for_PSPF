@@ -19,7 +19,7 @@ import pandas as pd
 from .contracts import HardContractError, edge_hash, edge_set, sha256_file
 
 
-SNAPSHOT_NAME = "wu_2021_pspf_v1.6.28"
+SNAPSHOT_NAME = "wu_2021_pspf_v1.6.29"
 
 
 @dataclass(frozen=True)
@@ -125,13 +125,13 @@ def _read_manifest(root: Path, expected_version: str) -> dict[str, Any]:
         raise HardContractError("unexpected frozen contract snapshot format")
     if str(manifest.get("pspf_source_version")) != expected_version:
         raise HardContractError(f"benchmark requires a PSPF v{expected_version} contract snapshot")
-    if expected_version == "1.6.28":
+    if expected_version == "1.6.29":
         if not {"repeated_joint_result_contract", "repeated_source_artifact_hashes"}.issubset(manifest):
-            raise HardContractError("v1.6.28 snapshot lacks repeated comparator provenance")
+            raise HardContractError("v1.6.29 snapshot lacks repeated comparator provenance")
         payload = {key: manifest[key] for key in ("semantic", "repeated_joint_result_contract", "repeated_source_artifact_hashes")}
         actual = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")).hexdigest()
         if actual != manifest.get("canonical_snapshot_sha256"):
-            raise HardContractError("v1.6.28 canonical snapshot digest differs from manifest")
+            raise HardContractError("v1.6.29 canonical snapshot digest differs from manifest")
     return manifest
 
 
@@ -140,7 +140,7 @@ def _verify_files(root: Path, manifest: dict[str, Any]) -> None:
     if not isinstance(expected, dict) or not expected:
         raise HardContractError("frozen contract manifest has no file hashes")
     required = {"contract_arrays.npz", "node_table.tsv", "tf_universe.tsv", "supervision_records.tsv", "development_prior_records.tsv", "final_prior_records.tsv"}
-    if manifest.get("pspf_source_version") == "1.6.28":
+    if manifest.get("pspf_source_version") == "1.6.29":
         required |= {"repeated_seed_metrics.tsv", "repeated_joint_evaluation_audit.tsv"}
     if not required.issubset(expected):
         raise HardContractError("snapshot manifest lacks required file hashes")
@@ -176,7 +176,7 @@ def _supervision(frame: pd.DataFrame, positive_pairs: frozenset[tuple[int, int]]
     )
 
 
-def load_frozen_contract(root: Path | None = None, *, expected_version: str = "1.6.28") -> SnapshotContract:
+def load_frozen_contract(root: Path | None = None, *, expected_version: str = "1.6.29") -> SnapshotContract:
     root = (root or snapshot_root()).resolve()
     manifest = _read_manifest(root, expected_version)
     _verify_files(root, manifest)

@@ -292,7 +292,7 @@ def write_baseline_performance(
     """Write the single manuscript-facing four-row performance table."""
     pspf = resolve_pspf_joint_repeated_result(contract)
     if pspf is None:
-        raise HardContractError("the frozen PSPF v1.6.28 P+C comparator is unavailable")
+        raise HardContractError("the frozen PSPF v1.6.29 P+C comparator is unavailable")
     pspf_pair = _finite_metric_pair(pspf, "PSPF P+C sealed-test metrics")
     rows = [
         {

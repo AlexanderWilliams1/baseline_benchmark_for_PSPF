@@ -62,7 +62,7 @@ def consolidate_shards(contract: Any, root: Path, methods: tuple[str, ...],
 def run_parallel(config: dict[str, Any], contract: Any, expression: Any,
                  root: Path, methods: tuple[str, ...]) -> list[dict[str, Any]]:
     seeds = tuple(int(s) for s in config["seeds"])
-    workers = config["parallel_workers"]
+    workers = config.get("parallel_workers", 1)
     if type(workers) is not int or not 1 <= workers <= 8:
         raise HardContractError("parallel_workers must be an integer between 1 and 8")
     jobs = [(m, s) for m in methods for s in seeds]

@@ -86,11 +86,8 @@
   "reporting": {
     "max_missing_score_fraction": 0.01
   },
-  "pspf_v1629_frozen_root": "${WU_BASELINE_PSPF_FROZEN_ROOT}",
-  "pspf_v1629_repeated_seed_metrics": "${WU_BASELINE_PSPF_REPEATED_METRICS}",
-  "pspf_v1629_eval_revision_dir": "../pspf_v1.6.29_evaluation_revision",
-  "pspf_contract_snapshot": "../frozen_contracts/wu_2021_pspf_v1.6.29",
   "historical_reference_results_dir": "${WU_BASELINE_HISTORICAL_RESULTS_DIR}",
   "benchmark_protocol": "wu-formal-v1629-matched-20seed-v1",
-  "parallel_workers": 2
+  "parallel_workers": 2,
+  "pspf_formal_root": "${WU_BASELINE_PSPF_FORMAL_ROOT}"
 }

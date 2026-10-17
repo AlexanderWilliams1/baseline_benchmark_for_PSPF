@@ -50,10 +50,7 @@ def load_config(path: str | Path) -> tuple[dict[str, Any], Path]:
         "wu_preprocessing_root",
         "wu_raw_data_root",
         "human_tf_csv",
-        "pspf_v1629_frozen_root",
-        "pspf_v1629_repeated_seed_metrics",
-        "pspf_v1629_eval_revision_dir",
-        "pspf_contract_snapshot",
+        "pspf_formal_root",
         "output_dir",
         "python_executable",
         "seeds",
@@ -76,7 +73,7 @@ def load_config(path: str | Path) -> tuple[dict[str, Any], Path]:
     if type(workers) is not int or not 1 <= workers <= 8:
         raise HardContractError("parallel_workers must be in [1, 8]")
     project_root = config_path.parents[1]
-    for key in ("output_dir", "pspf_v1629_eval_revision_dir", "pspf_contract_snapshot"):
+    for key in ("output_dir",):
         resolved = path_from_config(config, key, config_path)
         try:
             resolved.relative_to(project_root)

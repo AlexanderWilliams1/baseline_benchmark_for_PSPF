@@ -607,7 +607,10 @@ def run_preflight(config_path: str | Path) -> int:
     try:
         require_dir(config["wu_preprocessing_root"], "Wu preprocessing root")
         require_file(config["cogaps_input_h5ad"], "CoGAPS input H5AD")
-        require_dir(path_from_config(config, "pspf_v1629_frozen_root", resolved_config_path), "PSPF v1.6.29 frozen root")
+        from .formal_v4 import formal_paths
+        formal = formal_paths(config)
+        for key in ("code", "inputs", "results"):
+            require_dir(formal[key], f"PSPF formal-v4 {key} root")
         checks["paths"] = "PASS"
     except Exception as exc:
         failures.append(str(exc))

@@ -260,7 +260,7 @@ def aggregate_baseline_performance(
     seed_metrics: pd.DataFrame,
     expected_seeds: Iterable[int],
 ) -> list[dict[str, Any]]:
-    """Aggregate three registered seeds with arithmetic mean and sample SD."""
+    """Aggregate the frozen matched seed roster with arithmetic mean and sample SD."""
     seeds = tuple(int(value) for value in expected_seeds)
     rows: list[dict[str, Any]] = []
     for method in BASELINE_METHOD_ORDER:
@@ -277,8 +277,8 @@ def aggregate_baseline_performance(
                 "AUPRC_SD": float(np.std(auprc, ddof=1)),
                 "AUROC": float(np.mean(auroc)),
                 "AUROC_SD": float(np.std(auroc, ddof=1)),
-                "n_runs": 3,
-                "aggregation": "mean_sd_across_3_seeds",
+                "n_runs": len(seeds),
+                "aggregation": f"mean_sd_across_{len(seeds)}_seeds",
             }
         )
     return rows

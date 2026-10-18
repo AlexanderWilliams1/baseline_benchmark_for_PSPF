@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from .contracts import HardContractError, require_file
+from .seed_protocol import FORMAL_PROTOCOL, validate_formal_seeds
 
 
 _ENV_TOKEN = re.compile(r"\$(?:\{(?P<braced>[A-Za-z_][A-Za-z0-9_]*)\}|(?P<plain>[A-Za-z_][A-Za-z0-9_]*))")
@@ -49,10 +50,7 @@ def load_config(path: str | Path) -> tuple[dict[str, Any], Path]:
         "wu_preprocessing_root",
         "wu_raw_data_root",
         "human_tf_csv",
-        "pspf_v1629_frozen_root",
-        "pspf_v1629_repeated_seed_metrics",
-        "pspf_v1629_eval_revision_dir",
-        "pspf_contract_snapshot",
+        "pspf_formal_root",
         "output_dir",
         "python_executable",
         "seeds",
@@ -63,26 +61,25 @@ def load_config(path: str | Path) -> tuple[dict[str, Any], Path]:
         raise HardContractError(f"baseline configuration is missing required keys: {missing}")
     if str(config["cohort"]) != "Wu_2021":
         raise HardContractError("this benchmark is restricted to cohort Wu_2021")
-    if str(config["delivery_version"]) != "1.3.3":
-        raise HardContractError("this benchmark requires delivery_version 1.3.3")
+    if str(config["delivery_version"]) != "1.4.0":
+        raise HardContractError("this benchmark requires delivery_version 1.4.0")
     forbidden = sorted(key for key in config if any(version in key.casefold() for version in ("v1622", "v1623")))
     if forbidden:
         raise HardContractError(f"legacy PSPF comparator configuration is forbidden: {forbidden}")
-    seeds = config["seeds"]
-    if not isinstance(seeds, list) or not seeds or any(int(seed) != seed for seed in seeds):
-        raise HardContractError("seeds must be a non-empty list of integers")
-    if len(set(int(seed) for seed in seeds)) != len(seeds):
-        raise HardContractError("seeds must be unique")
-    if seeds != [17, 42, 101]:
-        raise HardContractError("1.3.3 requires exactly seeds [17, 42, 101]")
+    validate_formal_seeds(config["seeds"])
+    if config.get("benchmark_protocol") != FORMAL_PROTOCOL:
+        raise HardContractError(f"benchmark_protocol must be {FORMAL_PROTOCOL}")
+    workers = config.get("parallel_workers", 1)
+    if type(workers) is not int or not 1 <= workers <= 8:
+        raise HardContractError("parallel_workers must be in [1, 8]")
     project_root = config_path.parents[1]
-    for key in ("output_dir", "pspf_v1629_eval_revision_dir", "pspf_contract_snapshot"):
+    for key in ("output_dir",):
         resolved = path_from_config(config, key, config_path)
         try:
             resolved.relative_to(project_root)
         except ValueError as exc:
             raise HardContractError(
-                f"{key} must remain inside the 1.3.3 project directory: {resolved}"
+                f"{key} must remain inside the 1.4.0 project directory: {resolved}"
             ) from exc
     return config, config_path
 

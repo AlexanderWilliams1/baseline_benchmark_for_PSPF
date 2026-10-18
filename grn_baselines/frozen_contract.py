@@ -121,11 +121,19 @@ def _read_manifest(root: Path, expected_version: str) -> dict[str, Any]:
         manifest = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
         raise HardContractError(f"frozen PSPF contract manifest is invalid: {path}: {exc}") from exc
-    if manifest.get("snapshot_format") != "wu_2021_pspf_contract_v1":
+    if manifest.get("snapshot_format") not in {"wu_2021_pspf_contract_v1", "wu_2021_pspf_formal_v4_v1"}:
         raise HardContractError("unexpected frozen contract snapshot format")
     if str(manifest.get("pspf_source_version")) != expected_version:
         raise HardContractError(f"benchmark requires a PSPF v{expected_version} contract snapshot")
-    if expected_version == "1.6.29":
+    if manifest["snapshot_format"] == "wu_2021_pspf_formal_v4_v1":
+        payload = {"semantic": manifest["semantic"], "formal_v4": {
+            key: manifest["formal_v4"][key]
+            for key in ("summary", "runs", "source_receipts")
+        }}
+        actual = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")).hexdigest()
+        if actual != manifest.get("canonical_snapshot_sha256"):
+            raise HardContractError("formal-v4 canonical snapshot digest differs")
+    elif expected_version == "1.6.29":
         if not {"repeated_joint_result_contract", "repeated_source_artifact_hashes"}.issubset(manifest):
             raise HardContractError("v1.6.29 snapshot lacks repeated comparator provenance")
         payload = {key: manifest[key] for key in ("semantic", "repeated_joint_result_contract", "repeated_source_artifact_hashes")}
@@ -140,7 +148,8 @@ def _verify_files(root: Path, manifest: dict[str, Any]) -> None:
     if not isinstance(expected, dict) or not expected:
         raise HardContractError("frozen contract manifest has no file hashes")
     required = {"contract_arrays.npz", "node_table.tsv", "tf_universe.tsv", "supervision_records.tsv", "development_prior_records.tsv", "final_prior_records.tsv"}
-    if manifest.get("pspf_source_version") == "1.6.29":
+    if (manifest.get("pspf_source_version") == "1.6.29"
+            and manifest.get("snapshot_format") != "wu_2021_pspf_formal_v4_v1"):
         required |= {"repeated_seed_metrics.tsv", "repeated_joint_evaluation_audit.tsv"}
     if not required.issubset(expected):
         raise HardContractError("snapshot manifest lacks required file hashes")

@@ -57,8 +57,8 @@ def main() -> int:
         (package / "RESULTS_README.md").write_text(
             "# Wu_2021 baseline benchmark v1.3.3 results\n\n"
             "This archive contains the five formal artifacts from the complete 3-method x 3-seed run. "
-            "PSPF is the read-only frozen v1.6.28 three-seed Joint comparator (17/42/101, sample SD); it was not retrained.\n\n"
-            f"- PSPF source version: {manifest['pspf_v1628']['source_version']}\n"
+            "PSPF is the read-only frozen v1.6.29 three-seed Joint comparator (17/42/101, sample SD); it was not retrained.\n\n"
+            f"- PSPF source version: {manifest['pspf_v1629']['source_version']}\n"
             f"- Candidate edges: {manifest['candidate_count']}\n"
             f"- Sealed test: {manifest['test_evaluation_count']} edges / {manifest['test_positive_count']} positives\n"
             f"- Snapshot hash: {manifest['frozen_pspf_contract_snapshot']['canonical_snapshot_sha256']}\n"

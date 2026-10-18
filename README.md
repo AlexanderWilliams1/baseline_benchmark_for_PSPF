@@ -1,9 +1,11 @@
 # Wu_2021 baseline benchmark 1.3.3
 
-This repository reproduces the Wu_2021 baseline benchmark used with PSPF v1.6.28.
+This repository reproduces the Wu_2021 baseline benchmark used with PSPF v1.6.29.
 It runs GENELink, GRNBoost2 (Arboreto), and PMF-GRN for seeds `17`, `42`, and
 `101` (nine method-seed runs total) and compares them with the audited PSPF
-v1.6.28 repeated Joint comparator.
+v1.6.29 repeated Joint comparator.
+
+**Version transition:** v1.6.29 is the required comparator identity, not a relabeling of the historical v1.6.28 run. Obtain the genuine, read-only v1.6.29 frozen release, source ZIP, and independently verified repeated Joint artifacts for seeds 17/42/101 before exporting or running preflight. This repository does not ship those materials or claim that v1.6.29 metrics have been reproduced. Missing or incompatible artifacts must fail closed.
 
 Development evaluation selects epochs; the sealed test set is never used for
 selection or tuning. The repository preserves the GENELink evaluation-mode fix,
@@ -44,7 +46,7 @@ baseline_benchmark_for_PSPF/
 │   └── pmf_grn/
 │
 ├── tools/
-│   ├── export_frozen_contract.py     # build/verify compact PSPF v1.6.28 contract
+│   ├── export_frozen_contract.py     # build/verify compact PSPF v1.6.29 contract
 │   ├── recalculate_pspf_evaluation.py# recompute PSPF comparison metrics
 │   ├── build_release_results.py
 │   └── verify_v1_3_3_delivery.py
@@ -164,9 +166,9 @@ $env:WU_BASELINE_RAW_UMI_ROOT = "C:/path/to/Wu_2021/data"
 $env:WU_BASELINE_CELL_METADATA_CSV = "C:/path/to/Wu_2021/data/Cells.csv"
 $env:WU_BASELINE_TF_CSV = "C:/path/to/independent_tf_census.csv"
 
-$env:WU_BASELINE_PSPF_FROZEN_ROOT = "C:/path/to/PSPF/v1_6_28"
+$env:WU_BASELINE_PSPF_FROZEN_ROOT = "C:/path/to/PSPF/v1_6_29"
 $env:WU_BASELINE_PSPF_REPEATED_METRICS = "C:/path/to/repeated_seed_metrics.tsv"
-$env:WU_BASELINE_PSPF_SOURCE_ZIP = "C:/path/to/PSPF_v1.6.28_source.zip"
+$env:WU_BASELINE_PSPF_SOURCE_ZIP = "C:/path/to/PSPF_v1.6.29_source.zip"
 $env:WU_BASELINE_HISTORICAL_RESULTS_DIR = "C:/path/to/historical_baseline_results"
 $env:WU_BASELINE_OUTPUT_DIR = (Join-Path (Get-Location) "output")
 ```
@@ -175,7 +177,7 @@ Use forward slashes in JSON paths. The benchmark rejects undefined variables,
 wrong cohort/version contracts, legacy PSPF comparator versions, duplicate seeds,
 and output paths that escape this project directory.
 
-## 4. Export the compact PSPF v1.6.28 contract
+## 4. Export the compact PSPF v1.6.29 contract
 
 This step reads the frozen PSPF release but writes only a compact verified
 snapshot inside this checkout.
@@ -185,7 +187,7 @@ snapshot inside this checkout.
   --frozen-root $env:WU_BASELINE_PSPF_FROZEN_ROOT `
   --repeated-seed-metrics $env:WU_BASELINE_PSPF_REPEATED_METRICS `
   --source-zip $env:WU_BASELINE_PSPF_SOURCE_ZIP `
-  --output frozen_contracts/wu_2021_pspf_v1.6.28
+  --output frozen_contracts/wu_2021_pspf_v1.6.29
 ```
 
 The source PSPF files remain read-only.
@@ -198,7 +200,7 @@ If the compact snapshot already exists, verify it instead of overwriting it:
   --frozen-root $env:WU_BASELINE_PSPF_FROZEN_ROOT `
   --repeated-seed-metrics $env:WU_BASELINE_PSPF_REPEATED_METRICS `
   --source-zip $env:WU_BASELINE_PSPF_SOURCE_ZIP `
-  --output frozen_contracts/wu_2021_pspf_v1.6.28
+  --output frozen_contracts/wu_2021_pspf_v1.6.29
 ```
 
 Detailed contract logic is documented in `docs/CONTRACT.md`.
@@ -210,8 +212,8 @@ Create a local evaluation revision from the frozen PSPF predictions and labels:
 ```powershell
 & $env:WU_BASELINE_PYTHON tools/recalculate_pspf_evaluation.py `
   --frozen-root $env:WU_BASELINE_PSPF_FROZEN_ROOT `
-  --snapshot frozen_contracts/wu_2021_pspf_v1.6.28 `
-  --output pspf_v1.6.28_evaluation_revision
+  --snapshot frozen_contracts/wu_2021_pspf_v1.6.29 `
+  --output pspf_v1.6.29_evaluation_revision
 ```
 
 This recalculates AUPRC/AUROC and tie-aware precision/recall without modifying
@@ -233,7 +235,7 @@ PREFLIGHT_PASS
 
 and exit code `0`.
 
-Preflight verifies the Wu input alignment, adapter integrity, PSPF v1.6.28
+Preflight verifies the Wu input alignment, adapter integrity, PSPF v1.6.29
 snapshot, repeated Joint comparator, ordered evaluation population, and required
 hash identities before training starts.
 

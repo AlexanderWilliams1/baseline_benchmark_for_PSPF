@@ -23,7 +23,7 @@ from grn_baselines.methods.genelink_adapter import _score  # noqa: E402
 from grn_baselines.pspf_bridge import (  # noqa: E402
     build_wu_pspf_contract,
     resolve_pspf_joint_repeated_result,
-    verify_v1628_evaluation_revision,
+    verify_v1629_evaluation_revision,
 )
 from grn_baselines.reporting import (  # noqa: E402
     BASELINE_METHOD_ORDER,
@@ -78,7 +78,7 @@ def verify(config_path: Path, results_path: Path, report_path: Path) -> dict[str
     config, resolved_config = load_config(config_path)
     contract = build_wu_pspf_contract(config, resolved_config)
     pspf = resolve_pspf_joint_repeated_result(contract)
-    revision = verify_v1628_evaluation_revision(contract)
+    revision = verify_v1629_evaluation_revision(contract)
     root = results_path.resolve()
     manifest = _json(root / "audit/run_manifest.json")
     fairness = _json(root / "audit/baseline_fairness_audit.json")

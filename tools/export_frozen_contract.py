@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Export or verify the small Wu_2021 PSPF v1.6.28 benchmark contract.
+"""Export or verify the small Wu_2021 PSPF v1.6.29 benchmark contract.
 
 This maintenance-only tool is the sole place where the benchmark reads the
 frozen PSPF implementation.  The normal benchmark runtime consumes the
@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from grn_baselines.pspf_repeated import audit_repeated_joint
 
 
-SOURCE_VERSION = "1.6.28"
+SOURCE_VERSION = "1.6.29"
 
 SNAPSHOT_FILES = (
     "contract_arrays.npz",
@@ -228,9 +228,9 @@ def _write_snapshot(frozen_root: Path, destination: Path, repeated_metrics: Path
     primary_view_path = source["result_root"] / "view_a" / "view_a_manifest.json"
     predictions_path = source["result_root"] / "view_a" / "deterministic_models" / "sealed_test_predictions.tsv"
     prepared_manifest = frozen_root / "cohort_runs" / "wu_2021" / "prepared_inputs" / "prepared_inputs_manifest.json"
-    release_manifest_path = frozen_root / "v1_6_28_release_manifest.json"
+    release_manifest_path = frozen_root / "v1_6_29_release_manifest.json"
     if source_zip.parent != frozen_root:
-        raise RuntimeError("source ZIP must be inside the frozen v1.6.28 root")
+        raise RuntimeError("source ZIP must be inside the frozen v1.6.29 root")
     for path in (assets_path, metrics_path, predictions_path, primary_view_path, prepared_manifest, release_manifest_path, source_zip):
         if not path.is_file():
             raise RuntimeError(f"required frozen v{SOURCE_VERSION} artifact is missing: {path}")
@@ -328,7 +328,7 @@ def _write_snapshot(frozen_root: Path, destination: Path, repeated_metrics: Path
         "repeated_source_artifact_hashes": repeated_hashes,
         "canonical_snapshot_sha256": canonical_hash,
         "files": {name: _sha256_file(destination / name) for name in SNAPSHOT_FILES},
-        "provenance": "Exported read-only from frozen/v1.6.28; PSPF is a frozen comparator, never trained by this benchmark.",
+        "provenance": "Exported read-only from frozen/v1.6.29; PSPF is a frozen comparator, never trained by this benchmark.",
     }
     (destination / "manifest.json").write_text(
         json.dumps(_json_safe(manifest), indent=2, sort_keys=True) + "\n", encoding="utf-8"
@@ -371,8 +371,8 @@ def main() -> int:
     parser.add_argument("--verify", action="store_true", help="regenerate in a temporary directory and compare canonical hash")
     args = parser.parse_args()
     frozen_root = args.frozen_root.resolve()
-    if frozen_root.name not in {"v1_6_28", "v1.6.28"}:
-        raise RuntimeError("frozen root must be the explicit v1.6.28 archive directory (v1_6_28 or v1.6.28)")
+    if frozen_root.name not in {"v1_6_29", "v1.6.29"}:
+        raise RuntimeError("frozen root must be the explicit v1.6.29 archive directory (v1_6_29 or v1.6.29)")
     destination = args.output.resolve()
     if destination == frozen_root or frozen_root in destination.parents:
         raise RuntimeError("refusing to write a snapshot inside the read-only PSPF root")

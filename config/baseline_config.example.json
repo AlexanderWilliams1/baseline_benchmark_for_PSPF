@@ -69,9 +69,9 @@
   "reporting": {
     "max_missing_score_fraction": 0.01
   },
-  "pspf_v1628_frozen_root": "${WU_BASELINE_PSPF_FROZEN_ROOT}",
-  "pspf_v1628_repeated_seed_metrics": "${WU_BASELINE_PSPF_REPEATED_METRICS}",
-  "pspf_v1628_eval_revision_dir": "../pspf_v1.6.28_evaluation_revision",
-  "pspf_contract_snapshot": "../frozen_contracts/wu_2021_pspf_v1.6.28",
+  "pspf_v1629_frozen_root": "${WU_BASELINE_PSPF_FROZEN_ROOT}",
+  "pspf_v1629_repeated_seed_metrics": "${WU_BASELINE_PSPF_REPEATED_METRICS}",
+  "pspf_v1629_eval_revision_dir": "../pspf_v1.6.29_evaluation_revision",
+  "pspf_contract_snapshot": "../frozen_contracts/wu_2021_pspf_v1.6.29",
   "historical_reference_results_dir": "${WU_BASELINE_HISTORICAL_RESULTS_DIR}"
 }

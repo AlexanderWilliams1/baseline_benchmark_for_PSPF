@@ -1,7 +1,7 @@
 """Compatibility facade for the byte-preserved baseline adapters.
 
 The filename remains because the v1.2 adapters import it. It now loads the
-exported v1.6.28 contract snapshot; PSPF code is neither copied nor imported
+exported v1.6.29 contract snapshot; PSPF code is neither copied nor imported
 while a benchmark is running.
 """
 
@@ -30,7 +30,7 @@ from .frozen_contract import (
 )
 
 
-PSPF_SOURCE_VERSION = "1.6.28"
+PSPF_SOURCE_VERSION = "1.6.29"
 JOINT_METRICS_RELATIVE = Path("cohort_runs/wu_2021/results/view_a/deterministic_models/sealed_test_metrics.tsv")
 SEALED_PREDICTIONS_RELATIVE = Path("cohort_runs/wu_2021/results/view_a/deterministic_models/sealed_test_predictions.tsv")
 
@@ -109,10 +109,10 @@ def build_wu_pspf_contract(baseline_config: dict[str, Any], baseline_config_path
 
 
 def _frozen_root(contract: WuPSPFContract) -> Path:
-    root = path_from_config(contract.baseline_config, "pspf_v1628_frozen_root", contract.baseline_config_path)
-    if root.name not in {"v1_6_28", "v1.6.28"}:
-        raise HardContractError(f"PSPF frozen root must be the explicit v1.6.28 archive directory (v1_6_28 or v1.6.28): {root}")
-    return require_dir(root, "PSPF v1.6.28 frozen root")
+    root = path_from_config(contract.baseline_config, "pspf_v1629_frozen_root", contract.baseline_config_path)
+    if root.name not in {"v1_6_29", "v1.6.29"}:
+        raise HardContractError(f"PSPF frozen root must be the explicit v1.6.29 archive directory (v1_6_29 or v1.6.29): {root}")
+    return require_dir(root, "PSPF v1.6.29 frozen root")
 
 
 def _read_json(path: Path, label: str) -> dict[str, Any]:
@@ -125,7 +125,7 @@ def _read_json(path: Path, label: str) -> dict[str, Any]:
     return value
 
 
-def verify_v1628_frozen_provenance(contract: WuPSPFContract) -> dict[str, Any]:
+def verify_v1629_frozen_provenance(contract: WuPSPFContract) -> dict[str, Any]:
     """Fail closed unless the configured read-only frozen root matches snapshot provenance."""
     root = _frozen_root(contract)
     expected = contract.snapshot.manifest["source_artifact_hashes"]
@@ -136,7 +136,7 @@ def verify_v1628_frozen_provenance(contract: WuPSPFContract) -> dict[str, Any]:
         "sealed_test_predictions.tsv": root / SEALED_PREDICTIONS_RELATIVE,
         "primary_view_a_manifest.json": root / "cohort_runs/wu_2021/results/view_a/view_a_manifest.json",
         "prepared_inputs_manifest.json": root / "cohort_runs/wu_2021/prepared_inputs/prepared_inputs_manifest.json",
-        "release_manifest.json": root / "v1_6_28_release_manifest.json",
+        "release_manifest.json": root / "v1_6_29_release_manifest.json",
     }
     observed_hashes: dict[str, str] = {}
     for name, path in artifact_paths.items():
@@ -146,8 +146,8 @@ def verify_v1628_frozen_provenance(contract: WuPSPFContract) -> dict[str, Any]:
             raise HardContractError(f"PSPF v{PSPF_SOURCE_VERSION} {name} hash differs from the committed contract snapshot")
     zip_spec = contract.snapshot.manifest["pspf_source_zip"]
     source_zip = root / str(zip_spec["name"])
-    if sha256_file(require_file(source_zip, "verified PSPF v1.6.28 source ZIP")).casefold() != str(zip_spec["sha256"]).casefold():
-        raise HardContractError("verified PSPF v1.6.28 source ZIP hash differs from the committed contract snapshot")
+    if sha256_file(require_file(source_zip, "verified PSPF v1.6.29 source ZIP")).casefold() != str(zip_spec["sha256"]).casefold():
+        raise HardContractError("verified PSPF v1.6.29 source ZIP hash differs from the committed contract snapshot")
     assets = _read_json(artifact_paths["frozen_asset_hashes.json"], "PSPF frozen asset manifest")
     expected_assets = contract.snapshot.manifest["frozen_asset_hashes"]
     mismatches = {
@@ -156,17 +156,17 @@ def verify_v1628_frozen_provenance(contract: WuPSPFContract) -> dict[str, Any]:
         if str(assets.get(name)) != str(expected_assets.get(name))
     }
     if mismatches:
-        raise HardContractError(f"PSPF v1.6.28 frozen assets differ from the committed contract snapshot: {mismatches}")
-    run_config = _read_json(artifact_paths["run_config.generated.json"], "PSPF v1.6.28 run config")
+        raise HardContractError(f"PSPF v1.6.29 frozen assets differ from the committed contract snapshot: {mismatches}")
+    run_config = _read_json(artifact_paths["run_config.generated.json"], "PSPF v1.6.29 run config")
     if run_config.get("study", {}).get("cohort") != "wu_2021":
-        raise HardContractError("PSPF v1.6.28 run config is not Wu_2021")
+        raise HardContractError("PSPF v1.6.29 run config is not Wu_2021")
     if run_config.get("training", {}).get("seed") != 4217:
         raise HardContractError("PSPF primary run seed must remain 4217")
-    release_manifest = _read_json(artifact_paths["release_manifest.json"], "PSPF v1.6.28 release manifest")
+    release_manifest = _read_json(artifact_paths["release_manifest.json"], "PSPF v1.6.29 release manifest")
     if release_manifest.get("release_version") != PSPF_SOURCE_VERSION or release_manifest.get("status") != "COMPLETE":
-        raise HardContractError("PSPF v1.6.28 release manifest is not a complete release")
+        raise HardContractError("PSPF v1.6.29 release manifest is not a complete release")
     if tuple(int(value) for value in release_manifest.get("repeated_benchmark_seeds", ())) != (17, 42, 101):
-        raise HardContractError("PSPF v1.6.28 release manifest seed declaration differs")
+        raise HardContractError("PSPF v1.6.29 release manifest seed declaration differs")
     primary_view = _read_json(artifact_paths["primary_view_a_manifest.json"], "PSPF primary View A manifest")
     repeated_expected = contract.snapshot.manifest["repeated_joint_result_contract"]
     if primary_view.get("frozen_hyperparameters_sha256") != repeated_expected["frozen_hyperparameters_sha256"]:
@@ -179,11 +179,11 @@ def verify_v1628_frozen_provenance(contract: WuPSPFContract) -> dict[str, Any]:
     for name, expected_hash in input_hashes.items():
         raw = run_config.get("inputs", {}).get(name)
         if not raw:
-            raise HardContractError(f"PSPF v1.6.28 run config omits prepared input: {name}")
+            raise HardContractError(f"PSPF v1.6.29 run config omits prepared input: {name}")
         path = Path(str(raw))
-        observed_inputs[name] = sha256_file(require_file(path, f"PSPF v1.6.28 prepared input {name}"))
+        observed_inputs[name] = sha256_file(require_file(path, f"PSPF v1.6.29 prepared input {name}"))
         if observed_inputs[name].casefold() != str(expected_hash).casefold():
-            raise HardContractError(f"PSPF v1.6.28 prepared input hash differs for {name}")
+            raise HardContractError(f"PSPF v1.6.29 prepared input hash differs for {name}")
     return {
         "status": "PASS",
         "source_version": PSPF_SOURCE_VERSION,
@@ -195,17 +195,17 @@ def verify_v1628_frozen_provenance(contract: WuPSPFContract) -> dict[str, Any]:
     }
 
 
-def verify_v1628_evaluation_revision(contract: WuPSPFContract) -> dict[str, Any]:
+def verify_v1629_evaluation_revision(contract: WuPSPFContract) -> dict[str, Any]:
     """Independently verify the local, non-destructive PSPF metric revision."""
     revision_root = path_from_config(
-        contract.baseline_config, "pspf_v1628_eval_revision_dir", contract.baseline_config_path
+        contract.baseline_config, "pspf_v1629_eval_revision_dir", contract.baseline_config_path
     )
-    manifest_path = require_file(revision_root / "revision_manifest.json", "PSPF v1.6.28 evaluation revision manifest")
-    manifest = _read_json(manifest_path, "PSPF v1.6.28 evaluation revision manifest")
+    manifest_path = require_file(revision_root / "revision_manifest.json", "PSPF v1.6.29 evaluation revision manifest")
+    manifest = _read_json(manifest_path, "PSPF v1.6.29 evaluation revision manifest")
     if manifest.get("source_version") != PSPF_SOURCE_VERSION or manifest.get("status") != "COMPLETE":
         raise HardContractError("PSPF evaluation revision identifies an unexpected source or status")
     source = manifest.get("source", {})
-    provenance = verify_v1628_frozen_provenance(contract)
+    provenance = verify_v1629_frozen_provenance(contract)
     expected_source_hashes = provenance["source_artifact_hashes"]
     for field, artifact in (
         ("predictions_sha256", "sealed_test_predictions.tsv"),
@@ -254,9 +254,9 @@ def verify_v1628_evaluation_revision(contract: WuPSPFContract) -> dict[str, Any]
 
 
 def resolve_pspf_joint_repeated_result(contract: WuPSPFContract) -> dict[str, Any]:
-    provenance = verify_v1628_frozen_provenance(contract)
+    provenance = verify_v1629_frozen_provenance(contract)
     metrics_path = path_from_config(
-        contract.baseline_config, "pspf_v1628_repeated_seed_metrics", contract.baseline_config_path
+        contract.baseline_config, "pspf_v1629_repeated_seed_metrics", contract.baseline_config_path
     )
     audit_rows, summary, files = audit_repeated_joint(
         metrics_path, contract.test_eval_edges, contract.test_eval_labels, contract.hashes
@@ -264,7 +264,7 @@ def resolve_pspf_joint_repeated_result(contract: WuPSPFContract) -> dict[str, An
     manifest = contract.snapshot.manifest
     expected = manifest.get("repeated_joint_result_contract")
     if expected is None or files != manifest.get("repeated_source_artifact_hashes"):
-        raise HardContractError("PSPF repeated artifacts differ from the exported v1.6.28 snapshot")
+        raise HardContractError("PSPF repeated artifacts differ from the exported v1.6.29 snapshot")
     for name, value in summary.items():
         if isinstance(value, float):
             matches = np.isclose(value, float(expected.get(name, np.nan)), rtol=1e-14, atol=1e-15)

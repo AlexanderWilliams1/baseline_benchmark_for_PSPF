@@ -14,7 +14,7 @@ from .evaluation.common_evaluator import evaluate_edges
 
 
 REPEATED_SEEDS = (17, 42, 101)
-SOURCE_VERSION = "1.6.28"
+SOURCE_VERSION = "1.6.29"
 METRIC_COLUMNS = {
     "seed", "model", "AUPRC", "AUROC", "heldout_positive_count",
     "test_unlabeled_count", "test_hash", "candidate_hash",

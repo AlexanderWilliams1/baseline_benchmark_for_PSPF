@@ -9,7 +9,7 @@ Before publishing verify that:
 
 - the five-file allowlist and fairness audit passed;
 - sealed baseline scores total 74,214 rows (three methods x three seeds);
-- PSPF is the read-only v1.6.28 Joint comparator at seeds 17/42/101;
+- PSPF is the read-only v1.6.29 Joint comparator at seeds 17/42/101;
 - all four rows report mean and sample SD, excluding PSPF primary seed 4217;
 - any configured historical comparison passed evaluation identity checks;
 - the manifest has `delivery_version=1.3.3`, `execution_status=COMPLETE`, and

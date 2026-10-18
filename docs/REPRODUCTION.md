@@ -17,7 +17,7 @@ From the repository root:
    `config/baseline_config.local.json`.
 3. Set all required `WU_BASELINE_*` environment variables documented in the
    README.
-4. Export or verify the compact PSPF v1.6.28 contract.
+4. Export or verify the compact PSPF v1.6.29 contract.
 5. Recalculate the local PSPF evaluation revision.
 6. Run preflight and require `PREFLIGHT_PASS`.
 7. Run the complete benchmark:

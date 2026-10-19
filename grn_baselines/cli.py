@@ -18,8 +18,12 @@ def main(argv: list[str] | None = None) -> int:
     group.add_argument("--preflight", action="store_true")
     group.add_argument("--method", choices=["grnboost2", "genelink", "pmf_grn", "all"])
     group.add_argument("--smoke", action="store_true")
+    group.add_argument("--hpo", action="store_true", help="Run frozen GENELink and PMF-GRN hyperparameter search")
     args = parser.parse_args(argv)
     try:
+        if args.hpo:
+            from .hpo_runner import run_hpo
+            return run_hpo(args.config)
         if args.preflight:
             return run_preflight(args.config)
         if args.smoke:

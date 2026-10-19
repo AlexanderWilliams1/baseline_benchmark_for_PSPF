@@ -60,7 +60,7 @@ def _prior_adjacency(
     gene_to_expression = {gene: index for index, gene in enumerate(expression.genes)}
     rows: list[int] = []
     cols: list[int] = []
-    for source, target in prior.pairs.tolist():
+    for source, target in (prior.pairs if hasattr(prior, "pairs") else prior).tolist():
         source_name = contract.gene_index.genes[int(source)]
         target_name = contract.gene_index.genes[int(target)]
         source_index = gene_to_expression[source_name]
@@ -299,7 +299,7 @@ def run_genelink_seed(
     development_edges = _expression_edges(expression, contract, contract.development_eval_edges)
     selected_epoch, best_development_auprc, selection_audit = _fit_select_epoch(
         feature,
-        _prior_adjacency(expression, contract, contract.development_prior),
+        _prior_adjacency(expression, contract, development_train_edges[development_train_labels == 1]),
         _expression_edges(expression, contract, development_train_edges),
         development_train_labels,
         development_edges,
@@ -312,7 +312,7 @@ def run_genelink_seed(
     final_train_edges, final_train_labels, final_negative_audit = _training_set(
         contract, final_positive, contract.final_prior, seed, config
     )
-    final_adjacency = _prior_adjacency(expression, contract, contract.final_prior)
+    final_adjacency = _prior_adjacency(expression, contract, final_train_edges[final_train_labels == 1])
     final_model, final_fit_audit = _fit_fixed_epochs(
         feature,
         final_adjacency,
@@ -341,7 +341,7 @@ def run_genelink_seed(
         "causal_flag": True,
         "hpo_selection": {"criterion": "development_AUPRC", "learning_rate": selected_settings["learning_rate"], "output_dim": selected_settings["output_dim"]},
         "feature_input": "all CoGAPS genes x cells, gene-wise StandardScaler matching upstream load_data",
-        "adjacency_input": "stage-sanitized CollecTRI prior, symmetric native graph representation, no self-loops",
+        "adjacency_input": "training positive TRRUST edges, symmetric official Adj_Generate representation, no self-loops",
         "run_seed": int(seed),
         "development_selection": {
             **selection_audit,

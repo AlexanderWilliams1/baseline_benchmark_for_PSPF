@@ -58,3 +58,14 @@ byte-exact reproduction of the original training script.
 - Actual external-input preflight, HPO run, one-seed smoke, and full 20-seed
   reproduction are mandatory before publication claims. Unit-test CI alone
   cannot establish scientific correctness.
+
+## GENELink negative sampling fidelity
+
+The ordinary upstream `Train_Test_Split.py::train_val_test_set` samples one
+negative target for each positive, **within the same TF**. The distinct
+`Hard_Negative_Specific_train_test_val` routine can use far more negatives;
+we do not silently adopt that different class balance. This benchmark uses
+per-TF 1:1 quota-matched sampling without replacement, restricted to its
+frozen train-unlabeled pool; excludes known supervision, stage-visible prior,
+self-edges and training positives; and fails closed if any TF's pool is
+insufficient. The adjacency remains built only from training positives.

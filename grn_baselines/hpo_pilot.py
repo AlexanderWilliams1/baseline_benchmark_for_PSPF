@@ -230,15 +230,13 @@ def _run_pmf(config, contract, expression, root: Path, identity: dict) -> None:
     facade = HyperparameterOptimizationFacade(
         scenario,
         objective,
+        model=HyperparameterOptimizationFacade.get_model(scenario),
         initial_design=HyperparameterOptimizationFacade.get_initial_design(
             scenario, n_configs=SMAC3_INITIAL_DESIGN, max_ratio=0.5
         ),
         config_selector=HyperparameterOptimizationFacade.get_config_selector(scenario, retrain_after=1),
         overwrite=True,
     )
-    surrogate_name = type(facade._model).__name__  # type check guards against accidental GP selection
-    if "RandomForest" not in surrogate_name:
-        raise HardContractError(f"SMAC3 pilot expected RF surrogate, got {surrogate_name}")
     facade.optimize()
     if len(report["trials"]) != SMAC3_TRIALS:
         raise HardContractError("SMAC3 pilot finished without exactly eight unique configuration evaluations")

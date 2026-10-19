@@ -54,9 +54,10 @@ def selection_path(config_path: str | Path) -> Path:
 
 def contract_identity(contract: Any, config: dict[str, Any]) -> dict[str, str]:
     return {
+        "snapshot_sha256": str(contract.snapshot.manifest["canonical_snapshot_sha256"]),
         "candidate_sha256": str(contract.hashes["candidate_sha256"]),
         "split_sha256": str(contract.hashes["split_sha256"]),
-        "development_prior_sha256": str(contract.hashes.get("development_prior_sha256", "")),
+        "development_prior_sha256": sha256_file(contract.snapshot.snapshot_root / "development_prior_records.tsv"),
         "input_h5ad_sha256": sha256_file(config["cogaps_input_h5ad"]),
     }
 

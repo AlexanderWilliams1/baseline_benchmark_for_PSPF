@@ -357,7 +357,7 @@ def run_pmf_grn_seed(
         "development_selection": {
             **selection_audit,
             "selected_epoch": int(selected_epoch),
-            "best_development_AUPRC": float(best_development_auprc),
+            "best_development_AUPRC": "NA",
         },
         "final_refit": {
             "run_seed": int(seed),

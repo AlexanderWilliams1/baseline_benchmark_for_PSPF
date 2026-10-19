@@ -26,7 +26,7 @@ def _genelink_trial(config, contract, expression, params, seed):
     )
     best_epoch, auprc, _ = _fit_select_epoch(
         _features(expression),
-        _prior_adjacency(expression, contract, contract.development_prior),
+        _prior_adjacency(expression, contract, positive[labels == 1]),
         _expression_edges(expression, contract, positive),
         labels,
         _expression_edges(expression, contract, contract.development_eval_edges),

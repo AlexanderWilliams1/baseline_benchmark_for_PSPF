@@ -10,7 +10,7 @@ import torch
 from .contracts import HardContractError, atomic_json
 from .hpo_contract import (
     HPO_SEEDS, GENELINK_GRID, contract_identity, deterministic_pmf_grid,
-    prior_row_holdout, selection_path, verify_selection,
+    prior_row_holdout, selection_path, verify_selection, validate_pmf_author_settings,
 )
 from .pspf_bridge import build_wu_pspf_contract
 from .wu_expression import load_cogaps_expression
@@ -95,6 +95,7 @@ def run_hpo(config_path):
     from .raw_counts import reconstruct_raw_counts, validate_raw_counts_output
     import anndata as ad
     config, actual_path = load_config(config_path)
+    validate_pmf_author_settings(config.get("pmf_grn", {}))
     destination = selection_path(actual_path)
     if destination.exists():
         raise HardContractError(f"HPO selection already exists; refusing overwrite: {destination}")

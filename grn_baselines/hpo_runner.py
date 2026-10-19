@@ -73,15 +73,15 @@ def _pmf_trial(config, data, prior, params, seed, root):
     y = validation[heldout].ravel().astype(np.int8)
     if not np.any(y == 1) or not np.any(y == 0):
         raise HardContractError("PMF prior holdout has no positive/negative contrast")
-    from sklearn.metrics import average_precision_score
+    from .pmf_prior_metric import native_prior_aupr
     for epoch in range(1, epochs + 1):
         a = run_settings["initial_annealing_factor"] + (
             1.0 - run_settings["initial_annealing_factor"]
         ) * min(epoch - 1, run_settings["annealing_epochs"]) / run_settings["annealing_epochs"]
         svi.step(indices, u_prior, data, a, None)
-        if epoch % every == 0 or epoch == epochs:
+        if (epoch <= 100 and epoch % every == 0) or epoch % 100 == 0 or epoch == epochs:
             score = _posterior_a_mean(run_settings["posterior_samples"])[heldout].ravel()
-            value = float(average_precision_score(y, score))
+            value = native_prior_aupr(y, score)
             if not np.isfinite(value):
                 raise HardContractError("PMF prior-validation AUPRC is not finite")
             if value > best:

@@ -95,10 +95,14 @@ def _score(
     edges: torch.Tensor,
     *,
     batch_size: int,
+    score_seed: int = 0,
 ) -> np.ndarray:
     model.eval()
     values: list[np.ndarray] = []
-    with torch.no_grad():
+    # Official forward uses F.dropout(training=True) even under eval().
+    # Pin the inference RNG without altering the author model or outer RNG.
+    with torch.random.fork_rng(devices=[]), torch.no_grad():
+        torch.manual_seed(int(score_seed))
         for start in range(0, len(edges), batch_size):
             logits = model(feature, adjacency, edges[start : start + batch_size])
             values.append(torch.softmax(logits, dim=1)[:, 1].detach().cpu().numpy())
@@ -209,7 +213,7 @@ def _fit_select_epoch(
         )
         model.eval()
         development_scores = _score(
-            model, feature, adjacency, development_tensor, batch_size=batch_size
+            model, feature, adjacency, development_tensor, batch_size=batch_size, score_seed=seed
         )
         metrics = evaluate_edges(
             development_labels,
@@ -332,6 +336,7 @@ def run_genelink_seed(
         final_adjacency,
         torch.as_tensor(test_edges, dtype=torch.long),
         batch_size=int(config.get("genelink", {}).get("batch_size", 256)),
+        score_seed=int(seed),
     )
     adapter_manifest = {
         "algorithm": "official GENELink",

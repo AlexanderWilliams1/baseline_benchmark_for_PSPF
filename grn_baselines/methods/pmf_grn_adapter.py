@@ -328,27 +328,24 @@ def run_pmf_grn_seed(
     final_prior_data = ad.read_h5ad(final_prior_path)
     development_v_prior = torch.as_tensor(np.asarray(development_prior_data.X, dtype=np.float32))
     final_v_prior = torch.as_tensor(np.asarray(final_prior_data.X, dtype=np.float32))
-    selected_epoch, best_development_auprc, selection_audit = _fit_select_epoch(
-        data,
-        development_v_prior,
-        contract.development_eval_edges,
-        contract.development_eval_labels,
-        expression,
-        contract,
-        seed=int(seed),
-        config=config,
-        project_root=project_root,
+    from ..hpo_contract import resolve_selected_settings
+    from .pmf_native_selection import fit_final_native
+    selected_settings = resolve_selected_settings(config, contract, "pmf_grn")
+    method_config = {**config, "pmf_grn": selected_settings}
+    final_matrix, final_fit_audit = fit_final_native(
+        data, final_v_prior, seed=int(seed), config=method_config, project_root=project_root
     )
-    final_matrix, final_fit_audit = _fit_fixed_epochs(
-        data,
-        final_v_prior,
-        seed=int(seed),
-        epochs=selected_epoch,
-        config=config,
-        project_root=project_root,
-    )
-    if final_fit_audit["final_fit_epochs"] != selected_epoch or final_fit_audit["final_fit_seed"] != int(seed):
-        raise HardContractError("PMF-GRN final fit does not match the selected epoch and run seed")
+    selected_epoch = int(final_fit_audit["selected_epoch"])
+    best_development_auprc = None
+    selection_audit = {
+        "selection_metric": "prior_row_holdout_AUPRC",
+        "selected_hyperparameters": {
+            key: selected_settings[key]
+            for key in ("prior_std_logit_A", "prior_std_log_U", "initial_annealing_factor")
+        },
+        "selected_epoch": selected_epoch,
+        "best_development_AUPRC": None,
+    }
     test_scores = _edge_scores(final_matrix, expression, contract, contract.test_eval_edges)
     adapter_manifest = {
         "algorithm": "official PMF-GRN Gaussian3M",
@@ -368,6 +365,8 @@ def run_pmf_grn_seed(
             "final_fit_epochs": int(final_fit_audit["final_fit_epochs"]),
             "final_fit_seed": int(final_fit_audit["final_fit_seed"]),
             "final_fit_uses_development_evaluation": False,
+            "checkpoint_selection": final_fit_audit["selection_metric"],
+            "best_mll": final_fit_audit["best_mll"],
         },
     }
     return write_method_seed_result(

@@ -24,6 +24,29 @@ PMF_U_STDS = (2.0, 5.0, 10.0)
 PMF_ANNEAL = (1.0, 10.0)
 
 
+AUTHOR_PMF_FIXED = {
+    "learning_rate": 0.1,
+    "clip_norm": 0.0001,
+    "min_prior_hparam": 0.0005,
+    "max_prior_hparam": 0.9995,
+    "guide_max_std_log_U": 2,
+    "annealing_epochs": 999999,
+    "epochs": 4000,
+}
+
+
+def validate_pmf_author_settings(settings: dict[str, Any]) -> None:
+    mismatches = {
+        name: {"expected": expected, "observed": settings.get(name)}
+        for name, expected in AUTHOR_PMF_FIXED.items()
+        if settings.get(name) != expected
+    }
+    if mismatches:
+        raise HardContractError(
+            "PMF original-author HPO fixed settings mismatch: " + str(mismatches)
+        )
+
+
 def selection_path(config_path: str | Path) -> Path:
     source = Path(config_path).resolve()
     return source.with_name(source.stem + ".hpo_selection.local.json")
@@ -75,6 +98,8 @@ def resolve_selected_settings(config: dict[str, Any], contract: Any, method: str
     if not path:
         raise HardContractError("HPO selection path is missing from loaded config")
     selection = read_selection(path, contract_identity(contract, config))
+    if method == "pmf_grn":
+        validate_pmf_author_settings(config.get("pmf_grn", {}))
     return {**dict(config.get(method, {})), **selection["selected"][method]}
 
 

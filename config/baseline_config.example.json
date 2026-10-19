@@ -71,7 +71,7 @@
     "lr_decay_rate": 1,
     "clip_norm": -1,
     "initial_annealing_factor": 1,
-    "annealing_epochs": 1,
+    "annealing_epochs": 4000,
     "prior_mean_log_U": null,
     "prior_std_log_U": 1,
     "guide_max_mean_log_U": null,
@@ -81,7 +81,11 @@
     "min_prior_hparam": 0.01,
     "max_prior_hparam": 0.99,
     "posterior_samples": 100,
-    "early_stop_patience": 10
+    "early_stop_patience": 10,
+    "hpo_epochs": 1000,
+    "hpo_val_after": 10,
+    "mll_val_after": 100,
+    "mll_samples": 100
   },
   "reporting": {
     "max_missing_score_fraction": 0.01

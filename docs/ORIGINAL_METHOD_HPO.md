@@ -34,7 +34,7 @@ upstream-author requirement.
 
 PMF prior HPO follows `split_prior.py`: choose 20% target rows from the
 *development-stage sanitized* CollecTRI prior, zero their entire prior rows,
-and score held-out prior entries. Full **legal final-stage** prior is used
+and score held-out prior entries. The selection binds both the actual development prior TSV SHA-256 and the canonical frozen snapshot SHA-256. Full **legal final-stage** prior is used
 for final inference. The implementation calls the unmodified upstream
 `Gaussian3M` model and upstream-style Pyro `Trace_ELBO`, and transcribes
 the author CLI's importance-weighted marginal likelihood logic because
@@ -48,11 +48,8 @@ byte-exact reproduction of the original training script.
   on test AUPRC, including after inspecting formal results.
 - GRNBoost2 does **not** become a supervised baseline simply because it
   is evaluated against held-out TRRUST edges.
-- GENELink's unmodified upstream `F.dropout` call explicitly activates
-  dropout in its forward path, including `model.eval()`. It is a known
-  stochastic-inference caveat. Do not patch upstream without a documented
-  separate decision and validation of its effects.
-- PMF-GRN's AUPRC is over **known held-out prior entries**, not over
+- GENELink's upstream `F.dropout` remains active inside `model.eval()`; the wrapper pins a scoring RNG for reproducible identical calls without touching the author source. Training-positive edges define its symmetric GAT adjacency, as in upstream `Adj_Generate`.
+- PMF-GRN's HPO AUPR follows the author Inferelator rank-confidence/trapezoid convention and its 10/100 validation cadence. Its AUPRC is over **known held-out prior entries**, not over
   independently validated biology. A prior-known zero is not proof of a
   biological non-edge. Score calibration and interpretability remain limited.
 - Because this protocol changes benchmark configuration selection and

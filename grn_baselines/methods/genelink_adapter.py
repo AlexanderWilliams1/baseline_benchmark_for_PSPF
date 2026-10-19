@@ -288,7 +288,10 @@ def run_genelink_seed(
     seed: int,
     output_root: str | Path,
 ) -> dict[str, Any]:
+    from ..hpo_contract import resolve_selected_settings
     project_root = Path(__file__).resolve().parents[2]
+    selected_settings = resolve_selected_settings(config, contract, "genelink")
+    config = {**config, "genelink": selected_settings}
     feature = _features(expression)
     development_train_edges, development_train_labels, development_negative_audit = _training_set(
         contract, contract.split.train, contract.development_prior, seed, config
@@ -336,6 +339,7 @@ def run_genelink_seed(
         "source_core": "Code/scGNN.py::GENELink",
         "type": "MLP",
         "causal_flag": True,
+        "hpo_selection": {"criterion": "development_AUPRC", "learning_rate": selected_settings["learning_rate"], "output_dim": selected_settings["output_dim"]},
         "feature_input": "all CoGAPS genes x cells, gene-wise StandardScaler matching upstream load_data",
         "adjacency_input": "stage-sanitized CollecTRI prior, symmetric native graph representation, no self-loops",
         "run_seed": int(seed),

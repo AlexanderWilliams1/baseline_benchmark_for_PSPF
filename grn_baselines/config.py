@@ -81,6 +81,8 @@ def load_config(path: str | Path) -> tuple[dict[str, Any], Path]:
             raise HardContractError(
                 f"{key} must remain inside the 1.4.0 project directory: {resolved}"
             ) from exc
+    from .hpo_contract import selection_path
+    config["_hpo_selection_path"] = str(selection_path(config_path))
     return config, config_path
 
 

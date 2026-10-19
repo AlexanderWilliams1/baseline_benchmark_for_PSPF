@@ -19,8 +19,12 @@ def main(argv: list[str] | None = None) -> int:
     group.add_argument("--method", choices=["grnboost2", "genelink", "pmf_grn", "all"])
     group.add_argument("--smoke", action="store_true")
     group.add_argument("--hpo", action="store_true", help="Run frozen GENELink and PMF-GRN hyperparameter search")
+    group.add_argument("--hpo-pilot", choices=["genelink", "pmf_grn"], help="Run isolated diagnostic development-only HPO pilot")
     args = parser.parse_args(argv)
     try:
+        if args.hpo_pilot:
+            from .hpo_pilot import run_hpo_pilot
+            return run_hpo_pilot(args.config, args.hpo_pilot)
         if args.hpo:
             from .hpo_runner import run_hpo
             return run_hpo(args.config)

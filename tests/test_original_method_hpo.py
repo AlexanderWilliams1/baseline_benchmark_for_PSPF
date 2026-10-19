@@ -5,7 +5,7 @@ import pytest
 from grn_baselines.contracts import HardContractError
 from grn_baselines.hpo_contract import (
     GENELINK_GRID, HPO_SEEDS, deterministic_pmf_grid,
-    prior_row_holdout, verify_selection,
+    prior_row_holdout, verify_selection, validate_pmf_author_settings, AUTHOR_PMF_FIXED,
 )
 
 
@@ -52,3 +52,9 @@ def test_selection_fails_closed_on_identity_and_method_mutation():
         verify_selection(selection, {**identity, "split_sha256": "changed"})
     with pytest.raises(HardContractError):
         verify_selection({**selection, "selected": {**selection["selected"], "grnboost2": {}}}, identity)
+
+
+def test_pmf_author_configuration_fails_closed():
+    validate_pmf_author_settings(dict(AUTHOR_PMF_FIXED))
+    with pytest.raises(HardContractError):
+        validate_pmf_author_settings({**AUTHOR_PMF_FIXED, "learning_rate": 0.001})

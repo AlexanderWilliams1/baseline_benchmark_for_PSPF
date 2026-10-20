@@ -122,6 +122,18 @@ def summarize_pmf(trials: list[dict]) -> dict:
             for t in sorted(top, key=lambda t: -np.mean([_checked_score(x) for x in t["per_seed"]]))
         ],
         "total_fit_count": sum(len(t["per_seed"]) for t in trials),
+        "boundary_diagnostic": {
+            name: {
+                "sampled_values": sorted({t["parameters"][name] for t in trials}),
+                "top_two_at_lower": any(t["parameters"][name] == min(values) for t in top),
+                "top_two_at_upper": any(t["parameters"][name] == max(values) for t in top),
+                "interpretation": "descriptive only; no automatic range expansion",
+            }
+            for name, values in (
+                ("prior_std_logit_A", PMF_A_STDS),
+                ("prior_std_log_U", PMF_U_STDS),
+                ("initial_annealing_factor", PMF_ANNEAL))
+        },
         "interpretation": "Pilot top-two are shortlisted using seed 17 only; not a formal 3-seed HPO winner.",
     }
 

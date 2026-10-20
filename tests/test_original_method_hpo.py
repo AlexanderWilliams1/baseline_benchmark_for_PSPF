@@ -4,7 +4,7 @@ import pytest
 
 from grn_baselines.contracts import HardContractError
 from grn_baselines.hpo_contract import (
-    GENELINK_GRID, HPO_SEEDS, deterministic_pmf_grid,
+    GENELINK_GRID, HPO_SEEDS, HPO_SELECTION_SCHEMA, PMF_HPO_POLICY, deterministic_pmf_grid,
     prior_row_holdout, verify_selection, validate_pmf_author_settings, AUTHOR_PMF_FIXED,
 )
 
@@ -39,7 +39,8 @@ def test_selection_fails_closed_on_identity_and_method_mutation():
         "input_h5ad_sha256": "data",
     }
     selection = {
-        "schema": "original-method-hpo-v1",
+        "schema": HPO_SELECTION_SCHEMA,
+        "pmf_hpo_policy": PMF_HPO_POLICY,
         "contract_identity": identity,
         "hpo_seeds": list(HPO_SEEDS),
         "selected": {

@@ -55,7 +55,7 @@ def _pmf_prior_matrix(expression, contract):
     return matrix
 
 
-def _pmf_trial(config, data, prior, params, seed, root):
+def _pmf_trial(config, data, prior, params, seed, root, *, full_budget=False):
     from .methods.pmf_grn_adapter import _make_svi, _posterior_a_mean
     # The upstream split_prior.py holds out full target rows, not individual edges.
     train, heldout, validation = prior_row_holdout(prior, seed=seed)
@@ -67,10 +67,13 @@ def _pmf_trial(config, data, prior, params, seed, root):
         data, torch.as_tensor(train), seed=seed, config=local, project_root=root
     )
     policy = checked_pmf_hpo_policy(settings)
+    if type(full_budget) is not bool:
+        raise HardContractError("full_budget must be explicitly Boolean")
     best = -float("inf")
     best_epoch = 0
     trace = []
     stop_reason = "max_epochs"
+    screening_would_stop_epoch = None
     y = validation[heldout].ravel().astype(np.int8)
     if not np.any(y == 1) or not np.any(y == 0):
         raise HardContractError("PMF prior holdout has no positive/negative contrast")
@@ -97,13 +100,17 @@ def _pmf_trial(config, data, prior, params, seed, root):
             trace.append({"epoch": epoch, "prior_AUPRC": value,
                           "training_loss": loss, "best_so_far": best})
             if pmf_plateau_stopped(epoch, best_epoch):
-                stop_reason = "prior_AUPRC_plateau"
-                break
+                if screening_would_stop_epoch is None:
+                    screening_would_stop_epoch = epoch
+                if not full_budget:
+                    stop_reason = "prior_AUPRC_plateau"
+                    break
     if best_epoch == 0:
         raise HardContractError("PMF failed to select an HPO checkpoint")
     return {"selection_AUPRC": best, "selected_epoch": best_epoch,
             "heldout_targets": int(len(heldout)), "heldout_prior_positives": int(y.sum()),
             "epochs_ran": epochs_ran, "stop_reason": stop_reason,
+            "full_budget": full_budget, "screening_would_stop_epoch": screening_would_stop_epoch,
             "validation_trace": trace, "hpo_policy": policy}
 
 

@@ -82,7 +82,9 @@
     "max_prior_hparam": 0.9995,
     "posterior_samples": 100,
     "hpo_epochs": 4000,
-    "hpo_val_after": 10,
+    "hpo_val_after": 25,
+    "hpo_min_epochs": 1000,
+    "hpo_patience_epochs": 100,
     "mll_val_after": 100,
     "mll_samples": 100
   },

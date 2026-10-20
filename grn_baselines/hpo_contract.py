@@ -14,6 +14,28 @@ import numpy as np
 from .contracts import HardContractError, sha256_file
 
 HPO_SEEDS = (17, 42, 101)
+HPO_SELECTION_SCHEMA = "original-method-hpo-v2"
+PMF_HPO_POLICY = {"max_epochs": 4000, "min_epochs": 1000,
+                  "patience_epochs": 100, "first_interval": 10,
+                  "later_interval": 25, "min_delta": 0.0}
+
+def checked_pmf_hpo_policy(settings: dict[str, Any]) -> dict[str, Any]:
+    actual = {"max_epochs": settings.get("hpo_epochs"),
+              "min_epochs": settings.get("hpo_min_epochs"),
+              "patience_epochs": settings.get("hpo_patience_epochs"),
+              "first_interval": 10, "later_interval": settings.get("hpo_val_after"),
+              "min_delta": 0.0}
+    if actual != PMF_HPO_POLICY:
+        raise HardContractError(f"PMF HPO policy mismatch: {actual}")
+    return dict(PMF_HPO_POLICY)
+
+def pmf_validation_due(epoch: int) -> bool:
+    return epoch > 0 and (epoch % (10 if epoch <= 100 else 25) == 0 or epoch == 4000)
+
+def pmf_plateau_stopped(epoch: int, best_epoch: int) -> bool:
+    return epoch >= 1000 and best_epoch > 0 and epoch - best_epoch >= 100
+
+
 GENELINK_GRID = tuple(
     {"learning_rate": lr, "output_dim": dim}
     for lr in (0.001, 0.003, 0.005)
@@ -63,10 +85,12 @@ def contract_identity(contract: Any, config: dict[str, Any]) -> dict[str, str]:
 
 
 def verify_selection(selection: dict[str, Any], identity: dict[str, str]) -> None:
-    if selection.get("schema") != "original-method-hpo-v1":
+    if selection.get("schema") != HPO_SELECTION_SCHEMA:
         raise HardContractError("missing or incompatible original-method HPO selection schema")
     if selection.get("contract_identity") != identity:
         raise HardContractError("HPO selection identity does not match the frozen benchmark inputs")
+    if selection.get("pmf_hpo_policy") != PMF_HPO_POLICY:
+        raise HardContractError("PMF HPO stopping policy identity mismatch")
     if selection.get("hpo_seeds") != list(HPO_SEEDS):
         raise HardContractError("HPO tuning seeds differ from preregistered [17,42,101]")
     chosen = selection.get("selected", {})

@@ -39,4 +39,11 @@ def test_pmf_pilot_summary_counts_exact_fits():
             "prior_std_logit_A":a,"prior_std_log_U":u,
             "initial_annealing_factor":t},
             "per_seed":[{"seed":seed,"selection_AUPRC":0.1+i*.01} for seed in seeds]})
-    assert summarize_pmf(trials)["total_fit_count"] == 12
+    for t in trials[-2:]:
+        t["full_budget_seed17"] = {"selection_AUPRC": t["per_seed"][0]["selection_AUPRC"],
+                                   "selected_epoch": 800, "epochs_ran": 4000}
+    result = summarize_pmf(trials)
+    assert result["total_fit_count"] == 12
+    assert len(result["full_budget_verification"]) == 2
+    assert all(x["full_4000_epochs_ran"] == 4000
+               for x in result["full_budget_verification"])

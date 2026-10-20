@@ -9,7 +9,9 @@ import torch
 
 from .contracts import HardContractError, atomic_json
 from .hpo_contract import (
-    HPO_SEEDS, GENELINK_GRID, contract_identity, deterministic_pmf_grid,
+    HPO_SEEDS, GENELINK_GRID, HPO_SELECTION_SCHEMA, PMF_HPO_POLICY,
+    checked_pmf_hpo_policy, pmf_validation_due, pmf_plateau_stopped,
+    contract_identity, deterministic_pmf_grid,
     prior_row_holdout, selection_path, verify_selection, validate_pmf_author_settings,
 )
 from .pspf_bridge import build_wu_pspf_contract
@@ -64,30 +66,45 @@ def _pmf_trial(config, data, prior, params, seed, root):
     svi, indices, u_prior, run_settings = _make_svi(
         data, torch.as_tensor(train), seed=seed, config=local, project_root=root
     )
+    policy = checked_pmf_hpo_policy(settings)
     best = -float("inf")
     best_epoch = 0
-    epochs = int(settings.get("hpo_epochs", settings.get("epochs", 1000)))
-    every = int(settings.get("hpo_val_after", 10))
-    if epochs <= 0 or every <= 0:
-        raise HardContractError("PMF HPO epoch/validation schedule invalid")
+    trace = []
+    stop_reason = "max_epochs"
     y = validation[heldout].ravel().astype(np.int8)
     if not np.any(y == 1) or not np.any(y == 0):
         raise HardContractError("PMF prior holdout has no positive/negative contrast")
     from .pmf_prior_metric import native_prior_aupr
-    for epoch in range(1, epochs + 1):
+    epochs_ran = 0
+    for epoch in range(1, policy["max_epochs"] + 1):
         a = run_settings["initial_annealing_factor"] + (
             1.0 - run_settings["initial_annealing_factor"]
         ) * min(epoch - 1, run_settings["annealing_epochs"]) / run_settings["annealing_epochs"]
-        svi.step(indices, u_prior, data, a, None)
-        if (epoch <= 100 and epoch % every == 0) or epoch % 100 == 0 or epoch == epochs:
-            score = _posterior_a_mean(run_settings["posterior_samples"])[heldout].ravel()
-            value = native_prior_aupr(y, score)
-            if not np.isfinite(value):
-                raise HardContractError("PMF prior-validation AUPRC is not finite")
+        loss = float(svi.step(indices, u_prior, data, a, None))
+        if not np.isfinite(loss):
+            raise HardContractError("PMF training loss became nonfinite")
+        epochs_ran = epoch
+        if pmf_validation_due(epoch):
+            # Validation posterior sampling must not perturb Pyro SVI training RNG.
+            with torch.random.fork_rng(devices=[]):
+                torch.manual_seed(10000000 + int(seed) + epoch)
+                score = _posterior_a_mean(run_settings["posterior_samples"])[heldout].ravel()
+            value = float(native_prior_aupr(y, score))
+            if not np.isfinite(value) or not 0 <= value <= 1:
+                raise HardContractError("PMF prior AUPRC invalid")
             if value > best:
                 best, best_epoch = value, epoch
+            trace.append({"epoch": epoch, "prior_AUPRC": value,
+                          "training_loss": loss, "best_so_far": best})
+            if pmf_plateau_stopped(epoch, best_epoch):
+                stop_reason = "prior_AUPRC_plateau"
+                break
+    if best_epoch == 0:
+        raise HardContractError("PMF failed to select an HPO checkpoint")
     return {"selection_AUPRC": best, "selected_epoch": best_epoch,
-            "heldout_targets": int(len(heldout)), "heldout_prior_positives": int(y.sum())}
+            "heldout_targets": int(len(heldout)), "heldout_prior_positives": int(y.sum()),
+            "epochs_ran": epochs_ran, "stop_reason": stop_reason,
+            "validation_trace": trace, "hpo_policy": policy}
 
 
 def run_hpo(config_path):
@@ -96,6 +113,7 @@ def run_hpo(config_path):
     import anndata as ad
     config, actual_path = load_config(config_path)
     validate_pmf_author_settings(config.get("pmf_grn", {}))
+    checked_pmf_hpo_policy(config.get("pmf_grn", {}))
     destination = selection_path(actual_path)
     if destination.exists():
         raise HardContractError(f"HPO selection already exists; refusing overwrite: {destination}")
@@ -138,7 +156,8 @@ def run_hpo(config_path):
         records[method] = trials
         # Deterministic tie breaker: earliest candidate in the frozen grid.
         selected[method] = max(trials, key=lambda t: t["mean_selection_AUPRC"])["parameters"]
-    artifact = {"schema": "original-method-hpo-v1", "contract_identity": identity,
+    artifact = {"schema": HPO_SELECTION_SCHEMA, "contract_identity": identity,
+                "pmf_hpo_policy": dict(PMF_HPO_POLICY),
                 "hpo_seeds": list(HPO_SEEDS), "selected": selected, "trials": records,
                 "selection_criteria": {"genelink": "TRRUST development AUPRC",
                                        "pmf_grn": "held-out target-row CollecTRI prior AUPRC"},

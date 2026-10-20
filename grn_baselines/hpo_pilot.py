@@ -6,6 +6,8 @@ are descriptive only and MUST NOT authorize formal 20-seed inference.
 from __future__ import annotations
 
 import json
+from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
 from pathlib import Path
 
 import numpy as np
@@ -14,7 +16,7 @@ import torch
 from .contracts import HardContractError, atomic_json
 from .hpo_contract import (
     GENELINK_GRID, HPO_SEEDS, PMF_A_STDS, PMF_U_STDS, PMF_ANNEAL,
-    contract_identity, validate_pmf_author_settings,
+    contract_identity, validate_pmf_author_settings, checked_pmf_hpo_policy,
 )
 from .hpo_runner import _genelink_trial, _pmf_prior_matrix, _pmf_trial
 from .pspf_bridge import build_wu_pspf_contract
@@ -26,6 +28,7 @@ SMAC3_VERSION = "2.4.1"
 SMAC3_TRIALS = 8
 SMAC3_INITIAL_DESIGN = 3
 SMAC3_RECHECK_TOP = 2
+SMAC3_WORKERS = 2
 
 
 def _checked_score(outcome: dict) -> float:
@@ -173,6 +176,7 @@ def _run_pmf(config, contract, expression, root: Path, identity: dict) -> None:
     destination = root / "pmf_smac3_pilot.json"
     _ensure_absent(destination)
     validate_pmf_author_settings(config.get("pmf_grn", {}))
+    policy = checked_pmf_hpo_policy(config.get("pmf_grn", {}))
     try:
         import smac
         from ConfigSpace import Categorical, ConfigurationSpace
@@ -188,7 +192,9 @@ def _run_pmf(config, contract, expression, root: Path, identity: dict) -> None:
         "objective": "author-style held-out-target-row stage-visible CollecTRI prior AUPRC",
         "optimizer": "SMAC3 HyperparameterOptimizationFacade",
         "surrogate": "RandomForest",
-        "fidelity": "single/full hpo_epochs, no pruning, no Hyperband",
+        "fidelity": "max 4000 epochs with AUPRC plateau early stopping",
+        "hpo_policy": policy,
+        "workers": SMAC3_WORKERS,
         "smac_version": version("smac"),
         "initial_design": SMAC3_INITIAL_DESIGN,
         "search_seed": HPO_SEEDS[0],
@@ -201,31 +207,22 @@ def _run_pmf(config, contract, expression, root: Path, identity: dict) -> None:
         Categorical("prior_std_log_U", list(PMF_U_STDS)),
         Categorical("initial_annealing_factor", list(PMF_ANNEAL)),
     ])
+    from .pmf_parallel import Objective, reconcile, recheck, key
+    shards = root / "pmf_trial_shards"
+    if shards.exists() and any(shards.iterdir()):
+        raise HardContractError("existing worker shards must not be overwritten")
+    _ensure_absent(root / "smac3_runtime")
     scenario = Scenario(
         configspace=cs,
         deterministic=True,
         n_trials=SMAC3_TRIALS,
-        n_workers=1,
+        n_workers=SMAC3_WORKERS,
         seed=20261019,
         name="pmf_grn_pilot_v1",
         output_directory=root / "smac3_runtime",
     )
 
-    def objective(smac_config, seed: int = 0) -> float:
-        params = {key: float(smac_config[key]) for key in
-                  ("prior_std_logit_A", "prior_std_log_U", "initial_annealing_factor")}
-        if any(t["parameters"] == params for t in report["trials"]):
-            raise HardContractError("PMF pilot repeated a configuration; budget must remain 8 distinct configs")
-        # The search stage *always* uses the same biological data split and seed.
-        outcome = _pmf_trial(config, data, prior, params, HPO_SEEDS[0], Path(__file__).resolve().parents[1])
-        score = _checked_score(outcome)
-        report["trials"].append({
-            "candidate_index": len(report["trials"]), "parameters": params,
-            "per_seed": [{"seed": HPO_SEEDS[0], **outcome}],
-        })
-        atomic_json(report, destination)
-        print(f"PILOT_PMF index={len(report['trials']) - 1} seed={HPO_SEEDS[0]} prior_AUPRC={score}", flush=True)
-        return 1.0 - score
+    objective = Objective(config, data, prior, Path(__file__).resolve().parents[1], shards)
 
     facade = HyperparameterOptimizationFacade(
         scenario,
@@ -238,16 +235,23 @@ def _run_pmf(config, contract, expression, root: Path, identity: dict) -> None:
         overwrite=True,
     )
     facade.optimize()
-    if len(report["trials"]) != SMAC3_TRIALS:
-        raise HardContractError("SMAC3 pilot finished without exactly eight unique configuration evaluations")
-    top_two = sorted(report["trials"], key=lambda t: (-_checked_score(t["per_seed"][0]), t["candidate_index"]))[:2]
+    report["trials"] = reconcile(shards, facade.runhistory, SMAC3_TRIALS)
+    atomic_json(report, destination)
+    top_two = sorted(report["trials"],
+        key=lambda t: (-_checked_score(t["per_seed"][0]), t["candidate_index"]))[:SMAC3_RECHECK_TOP]
+    with ProcessPoolExecutor(max_workers=SMAC3_WORKERS,
+                             mp_context=get_context("spawn")) as pool:
+        jobs = {(key(t["parameters"]), seed):
+                pool.submit(recheck, config, data, prior, t["parameters"], seed,
+                            Path(__file__).resolve().parents[1])
+                for t in top_two for seed in HPO_SEEDS[1:]}
+        outputs = {ident: future.result() for ident, future in jobs.items()}
     for trial in top_two:
         for seed in HPO_SEEDS[1:]:
-            outcome = _pmf_trial(config, data, prior, trial["parameters"], seed, Path(__file__).resolve().parents[1])
+            outcome = outputs[(key(trial["parameters"]), seed)]
             _checked_score(outcome)
             trial["per_seed"].append({"seed": seed, **outcome})
             atomic_json(report, destination)
-            print(f"PILOT_PMF_RECHECK index={trial['candidate_index']} seed={seed} prior_AUPRC={outcome['selection_AUPRC']}", flush=True)
     report["summary"] = summarize_pmf(report["trials"])
     report["complete"] = True
     atomic_json(report, destination)

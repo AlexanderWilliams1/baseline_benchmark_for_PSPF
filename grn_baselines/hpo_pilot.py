@@ -122,6 +122,16 @@ def summarize_pmf(trials: list[dict]) -> dict:
             for t in sorted(top, key=lambda t: -np.mean([_checked_score(x) for x in t["per_seed"]]))
         ],
         "total_fit_count": sum(len(t["per_seed"]) for t in trials),
+        "full_budget_verification": [
+            {"parameters": t["parameters"], "seed": HPO_SEEDS[0],
+             "screening_AUPRC": float(_checked_score(t["per_seed"][0])),
+             "full_4000_AUPRC": float(_checked_score(t["full_budget_seed17"])),
+             "full_4000_best_epoch": int(t["full_budget_seed17"]["selected_epoch"]),
+             "full_4000_epochs_ran": int(t["full_budget_seed17"]["epochs_ran"]),
+             "delta_full_minus_screening": float(
+                 _checked_score(t["full_budget_seed17"]) - _checked_score(t["per_seed"][0]))}
+            for t in top
+        ],
         "boundary_diagnostic": {
             name: {
                 "sampled_values": sorted({t["parameters"][name] for t in trials}),
@@ -264,6 +274,38 @@ def _run_pmf(config, contract, expression, root: Path, identity: dict) -> None:
             _checked_score(outcome)
             trial["per_seed"].append({"seed": seed, **outcome})
             atomic_json(report, destination)
+    # Full-budget verification is separate from the original 8+4 pilot fits.
+    # Only the seed-17 screening Top 2 are verified. The pilot does not
+    # re-rank all eight configurations using selectively available full fits.
+    with ProcessPoolExecutor(max_workers=SMAC3_WORKERS,
+                             mp_context=get_context("spawn")) as pool:
+        verification = {
+            key(t["parameters"]): pool.submit(
+                _pmf_trial, config, data, prior, t["parameters"], HPO_SEEDS[0],
+                Path(__file__).resolve().parents[1], full_budget=True)
+            for t in top_two
+        }
+        full_results = {ident: future.result() for ident, future in verification.items()}
+    for trial in top_two:
+        full = full_results[key(trial["parameters"])]
+        _checked_score(full)
+        if full["epochs_ran"] != 4000 or not full["full_budget"]:
+            raise HardContractError("Top-two full-budget verification did not complete 4000 epochs")
+        screening = trial["per_seed"][0]
+        # Validation uses the same isolated epoch/seed RNG and the exact same
+        # target-row prior split; every screening checkpoint must match.
+        old_trace = screening["validation_trace"]
+        new_trace = full["validation_trace"]
+        if len(new_trace) < len(old_trace) or any(
+            a["epoch"] != b["epoch"] or
+            not np.isclose(a["prior_AUPRC"], b["prior_AUPRC"], atol=1e-8, rtol=1e-7)
+            for a, b in zip(old_trace, new_trace)
+        ):
+            raise HardContractError("Full-budget PMF verification diverged from original screening trajectory")
+        if _checked_score(full) + 1e-8 < _checked_score(screening):
+            raise HardContractError("Full-budget PMF best AUPRC decreased versus screening")
+        trial["full_budget_seed17"] = full
+        atomic_json(report, destination)
     report["summary"] = summarize_pmf(report["trials"])
     report["complete"] = True
     atomic_json(report, destination)

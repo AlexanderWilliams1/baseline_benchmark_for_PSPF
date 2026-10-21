@@ -2,7 +2,7 @@
 import pytest
 from grn_baselines.contracts import HardContractError
 from grn_baselines.pmf_random10 import (
-    sample_unique, choose_workers, summarize, DEFAULT_WORKERS, TRIALS, EPOCHS
+    sample_unique, choose_workers, summarize, DEFAULT_WORKERS, TRIALS, EPOCHS, RANDOM_U_STDS, RANDOM_ANNEAL
 )
 from grn_baselines.hpo_contract import HPO_SEEDS, PMF_A_STDS, PMF_U_STDS, PMF_ANNEAL
 
@@ -10,13 +10,16 @@ from grn_baselines.hpo_contract import HPO_SEEDS, PMF_A_STDS, PMF_U_STDS, PMF_AN
 def test_unique_frozen_configurations():
     a = sample_unique()
     assert a == sample_unique()
-    assert len(a) == TRIALS == 10
-    assert len({tuple(sorted(x.items())) for x in a}) == 10
+    assert len(a) == TRIALS == 20
+    assert len({tuple(sorted(x.items())) for x in a}) == 20
     for x in a:
         assert x["prior_std_logit_A"] in PMF_A_STDS
-        assert x["prior_std_log_U"] in PMF_U_STDS
-        assert x["initial_annealing_factor"] in PMF_ANNEAL
+        assert x["prior_std_log_U"] in RANDOM_U_STDS
+        assert x["initial_annealing_factor"] in RANDOM_ANNEAL
     assert EPOCHS == 4000
+    assert len(PMF_A_STDS) * len(RANDOM_U_STDS) * len(RANDOM_ANNEAL) == 96
+    assert RANDOM_U_STDS == (2.0, 5.0, 10.0, 20.0)
+    assert RANDOM_ANNEAL == (1.0, 10.0, 20.0)
 
 
 def test_worker_cap():
@@ -37,7 +40,7 @@ def test_mean_seed_selection():
         for j, seed in enumerate(HPO_SEEDS)]}
         for i, x in enumerate(sample_unique())]
     trials, winner = summarize(rows)
-    assert len(trials) == 10
+    assert len(trials) == 20
     assert winner["candidate_index"] == 0
     assert abs(winner["mean_selection_AUROC"] - 0.61) < 1e-12
     bad = [dict(row) for row in rows]

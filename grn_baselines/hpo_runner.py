@@ -78,6 +78,8 @@ def _pmf_trial(config, data, prior, params, seed, root, *, full_budget=False):
     if not np.any(y == 1) or not np.any(y == 0):
         raise HardContractError("PMF prior holdout has no positive/negative contrast")
     from .pmf_prior_metric import native_prior_aupr
+    from sklearn.metrics import roc_auc_score
+    auroc_at_best_auprc = None
     epochs_ran = 0
     for epoch in range(1, policy["max_epochs"] + 1):
         a = run_settings["initial_annealing_factor"] + (
@@ -95,9 +97,14 @@ def _pmf_trial(config, data, prior, params, seed, root, *, full_budget=False):
             value = float(native_prior_aupr(y, score))
             if not np.isfinite(value) or not 0 <= value <= 1:
                 raise HardContractError("PMF prior AUPRC invalid")
+            roc_value = float(roc_auc_score(y, score))
+            if not np.isfinite(roc_value) or not 0 <= roc_value <= 1:
+                raise HardContractError("PMF prior AUROC invalid")
             if value > best:
                 best, best_epoch = value, epoch
+                auroc_at_best_auprc = roc_value
             trace.append({"epoch": epoch, "prior_AUPRC": value,
+                          "prior_AUROC": roc_value,
                           "training_loss": loss, "best_so_far": best})
             if pmf_plateau_stopped(epoch, best_epoch):
                 if screening_would_stop_epoch is None:
@@ -107,7 +114,8 @@ def _pmf_trial(config, data, prior, params, seed, root, *, full_budget=False):
                     break
     if best_epoch == 0:
         raise HardContractError("PMF failed to select an HPO checkpoint")
-    return {"selection_AUPRC": best, "selected_epoch": best_epoch,
+    return {"selection_AUPRC": best, "selection_AUROC": auroc_at_best_auprc,
+            "selected_epoch": best_epoch,
             "heldout_targets": int(len(heldout)), "heldout_prior_positives": int(y.sum()),
             "epochs_ran": epochs_ran, "stop_reason": stop_reason,
             "full_budget": full_budget, "screening_would_stop_epoch": screening_would_stop_epoch,

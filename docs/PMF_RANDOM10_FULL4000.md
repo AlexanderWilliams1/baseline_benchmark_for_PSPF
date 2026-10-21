@@ -1,0 +1,19 @@
+# PMF-GRN full-budget Random Search diagnostic
+
+Run from the independent test branch only. This is **not** the combined formal `--hpo` command and does not produce the official `*.hpo_selection.local.json`.
+
+- Exactly 10 unique configurations sampled uniformly **without replacement** from the original author's 48 discrete candidate combinations using frozen search seed `20261021`.
+- Each of the ten configurations is evaluated at HPO biological seeds **17, 42, 101**, giving **30 independent fits**.
+- Each fit trains for exactly **4,000 epochs**; the prior-validation best checkpoint AUPRC is recorded. The existing `patience=100` is disabled for these fits; all other author-compatible training parameters and prior-row holdout stay unchanged.
+- Select the descriptive winner by average held-out target-row CollecTRI prior AUPRC across three seeds. Preserve individual seed results and choose earliest frozen candidate index on exact mean ties.
+- No sealed-test evaluation, automated search-range expansion, use of prior SMAC performance to select candidates, or mutation of formal selection files.
+- Default request is **10 concurrent spawned Python processes**, each single-threaded for PMF. Effective concurrency is capped by CPU affinity, cgroup CPU quota, and a conservative estimated 2 GiB available memory per worker. This is a conservative startup estimate, not live process autoscaling.
+- The independent experiment writes to `output_dir/pmf_random10_full4000/report.json`, individual trial JSON artifacts, and shared model input snapshots. Existing output directories are never overwritten. A failed run may leave partial results; the current entrypoint is intentionally not a resume protocol.
+
+## Command
+
+```bash
+singularity exec --bind /mnt/DATA:/mnt/DATA --pwd /mnt/DATA/home/lenin823543/baseline_benchmark_for_PSPF /mnt/DATA/home/lenin823543/baseline.sif python -u -m grn_baselines.cli --config config/baseline_config.local.json --pmf-random10 --pmf-workers 10
+```
+
+The formal benchmark is **not authorized** to consume this standalone diagnostic selection without a separate, explicitly audited selection-contract change. Verify identity and results before considering promotion.

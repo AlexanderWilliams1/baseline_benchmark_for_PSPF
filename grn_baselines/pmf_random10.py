@@ -96,6 +96,9 @@ def _fit(job):
     value = float(result["selection_AUPRC"])
     if not np.isfinite(value) or not 0 <= value <= 1:
         raise HardContractError("random PMF prior AUPRC is not finite in [0,1]")
+    roc = float(result["selection_AUROC"])
+    if not np.isfinite(roc) or not 0 <= roc <= 1:
+        raise HardContractError("random PMF prior AUROC is not finite in [0,1]")
     return index, seed, result
 
 
@@ -113,9 +116,14 @@ def summarize(rows):
         scores = [float(o["selection_AUPRC"]) for o in outcomes]
         if any(not np.isfinite(x) or not 0 <= x <= 1 for x in scores):
             raise HardContractError("invalid prior AUPRC in random HPO")
+        roc_scores = [float(o["selection_AUROC"]) for o in outcomes]
+        if any(not np.isfinite(x) or not 0 <= x <= 1 for x in roc_scores):
+            raise HardContractError("invalid prior AUROC in random HPO")
         trials.append({**item, "candidate_index": idx,
                        "mean_selection_AUPRC": float(np.mean(scores)),
-                       "sd_selection_AUPRC": float(np.std(scores, ddof=1))})
+                       "sd_selection_AUPRC": float(np.std(scores, ddof=1)),
+                       "mean_selection_AUROC": float(np.mean(roc_scores)),
+                       "sd_selection_AUROC": float(np.std(roc_scores, ddof=1))})
     winner = sorted(trials, key=lambda x: (-x["mean_selection_AUPRC"], x["candidate_index"]))[0]
     return trials, winner
 
@@ -175,7 +183,7 @@ def run_random10(config_path, *, requested_workers: int = DEFAULT_WORKERS):
             atomic_json({"candidate_index": idx, "parameters": candidates[idx],
                          "seed": seed, "result": output}, _result_path(root, idx, seed))
             print(f"RANDOM10_FIT config={idx} seed={seed} "
-                  f"AUPRC={output['selection_AUPRC']:.8g} done={len(results)}/30", flush=True)
+                  f"AUPRC={output['selection_AUPRC']:.8g} AUROC={output['selection_AUROC']:.8g} done={len(results)}/30", flush=True)
     if len(results) != TRIALS * len(HPO_SEEDS):
         raise HardContractError("random10 missing fits")
     items = [{"parameters": candidate, "per_seed": [

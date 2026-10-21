@@ -32,7 +32,7 @@ def test_worker_cap():
 def test_mean_seed_selection():
     vals = [0.1, 0.2, 0.3]
     rows = [{"parameters": x, "per_seed": [
-        {"seed": seed, "selection_AUPRC": vals[(i + j) % 3]}
+        {"seed": seed, "selection_AUPRC": vals[j] - i * 0.001}
         for j, seed in enumerate(HPO_SEEDS)]}
         for i, x in enumerate(sample_unique())]
     trials, winner = summarize(rows)

@@ -1,6 +1,6 @@
 """Standalone, sealed-test-free PMF Random Search diagnostic.
 
-Ten unique author-grid configurations x three frozen HPO seeds. Every fit
+Twenty unique expanded-grid configurations x three frozen HPO seeds. Every fit
 runs 4,000 epochs; the existing early-stop policy is NOT used for termination.
 No official selection artifact is written or promoted to formal inference.
 """
@@ -21,9 +21,11 @@ from .hpo_contract import (
 
 DEFAULT_WORKERS = 10
 SEARCH_SEED = 20261021
-TRIALS = 10
+TRIALS = 20
 EPOCHS = 4000
 MEMORY_PER_WORKER_BYTES = 2 * 1024**3
+RANDOM_U_STDS = (2.0, 5.0, 10.0, 20.0)
+RANDOM_ANNEAL = (1.0, 10.0, 20.0)
 
 
 def _cpu_limit() -> int:
@@ -60,7 +62,7 @@ def _memory_limit() -> int:
 
 
 def choose_workers(requested: int, *, cpu: int | None = None, available_bytes: int | None = None) -> int:
-    if not 1 <= requested <= 10:
+    if not 1 <= requested <= DEFAULT_WORKERS:
         raise HardContractError("random PMF parallel workers must be 1..10")
     cpus = _cpu_limit() if cpu is None else cpu
     memory = _memory_limit() if available_bytes is None else available_bytes
@@ -72,7 +74,7 @@ def sample_unique(seed: int = SEARCH_SEED) -> list[dict[str, float]]:
     import numpy as np
     grid = [{"prior_std_logit_A": float(a), "prior_std_log_U": float(u),
              "initial_annealing_factor": float(t)}
-            for a in PMF_A_STDS for u in PMF_U_STDS for t in PMF_ANNEAL]
+            for a in PMF_A_STDS for u in RANDOM_U_STDS for t in RANDOM_ANNEAL]
     rng = np.random.default_rng(seed)
     indices = rng.choice(len(grid), size=TRIALS, replace=False)
     return [grid[int(i)] for i in indices]
@@ -139,13 +141,13 @@ def run_random10(config_path, *, requested_workers: int = DEFAULT_WORKERS):
     validate_pmf_author_settings(config.get("pmf_grn", {}))
     checked_pmf_hpo_policy(config.get("pmf_grn", {}))
     if config["pmf_grn"]["hpo_epochs"] != EPOCHS:
-        raise HardContractError("random10 must use full 4000-epoch budget")
-    root = output_dir(config, path) / "pmf_random10_full4000"
+        raise HardContractError("random20 must use full 4000-epoch budget")
+    root = output_dir(config, path) / "pmf_random20_expanded_full4000"
     if root.exists():
         raise HardContractError(f"Refusing to overwrite prior random10 experiment: {root}")
     candidates = sample_unique()
     if len({tuple(sorted(c.items())) for c in candidates}) != TRIALS:
-        raise HardContractError("random10 sampled duplicate configurations")
+        raise HardContractError("random20 sampled duplicate configurations")
     identity_contract = build_wu_pspf_contract(config, path)
     identity = contract_identity(identity_contract, config)
     expression = load_cogaps_expression(config["cogaps_input_h5ad"])
@@ -156,13 +158,13 @@ def run_random10(config_path, *, requested_workers: int = DEFAULT_WORKERS):
     np.save(inputs / "counts.npy", data.numpy(), allow_pickle=False)
     np.save(inputs / "prior.npy", np.asarray(prior), allow_pickle=False)
     workers = choose_workers(requested_workers)
-    record = {"schema": "diagnostic-pmf-random10-full4000-v1",
+    record = {"schema": "diagnostic-pmf-random20-expanded-full4000-v1",
               "formal_selection_authorized": False,
               "sealed_test_used_for_selection": False,
               "search_seed": SEARCH_SEED, "hpo_seeds": list(HPO_SEEDS),
               "search_space": {"prior_std_logit_A": list(PMF_A_STDS),
-                               "prior_std_log_U": list(PMF_U_STDS),
-                               "initial_annealing_factor": list(PMF_ANNEAL)},
+                               "prior_std_log_U": list(RANDOM_U_STDS),
+                               "initial_annealing_factor": list(RANDOM_ANNEAL)},
               "requested_workers": requested_workers, "effective_workers": workers,
               "contract_identity": identity, "complete": False,
               "candidate_configs": candidates, "trials": []}
@@ -170,7 +172,7 @@ def run_random10(config_path, *, requested_workers: int = DEFAULT_WORKERS):
     jobs = [(idx, candidate, seed, config, inputs, Path(__file__).resolve().parents[1])
             for idx, candidate in enumerate(candidates) for seed in HPO_SEEDS]
     (root / "trials").mkdir()
-    print(f"RANDOM10_STARTED configurations={TRIALS} fits={len(jobs)} workers={workers}", flush=True)
+    print(f"RANDOM20_STARTED configurations={TRIALS} fits={len(jobs)} workers={workers}", flush=True)
     results = {}
     with ProcessPoolExecutor(max_workers=workers, mp_context=get_context("spawn")) as pool:
         futures = {pool.submit(_fit, task): (task[0], task[2]) for task in jobs}
@@ -178,14 +180,14 @@ def run_random10(config_path, *, requested_workers: int = DEFAULT_WORKERS):
             idx, seed = futures[future]
             ri, rs, output = future.result()
             if (ri, rs) != (idx, seed) or (idx, seed) in results:
-                raise HardContractError("random10 result identity mismatch")
+                raise HardContractError("random20 result identity mismatch")
             results[idx, seed] = output
             atomic_json({"candidate_index": idx, "parameters": candidates[idx],
                          "seed": seed, "result": output}, _result_path(root, idx, seed))
-            print(f"RANDOM10_FIT config={idx} seed={seed} "
-                  f"AUPRC={output['selection_AUPRC']:.8g} AUROC={output['selection_AUROC']:.8g} done={len(results)}/30", flush=True)
+            print(f"RANDOM20_FIT config={idx} seed={seed} "
+                  f"AUPRC={output['selection_AUPRC']:.8g} AUROC={output['selection_AUROC']:.8g} done={len(results)}/{TRIALS * len(HPO_SEEDS)}", flush=True)
     if len(results) != TRIALS * len(HPO_SEEDS):
-        raise HardContractError("random10 missing fits")
+        raise HardContractError("random20 missing fits")
     items = [{"parameters": candidate, "per_seed": [
               {"seed": seed, **results[idx, seed]} for seed in HPO_SEEDS]}
              for idx, candidate in enumerate(candidates)]
@@ -194,5 +196,5 @@ def run_random10(config_path, *, requested_workers: int = DEFAULT_WORKERS):
                    "best_mean_prior_AUPRC": winner["mean_selection_AUPRC"],
                    "completed_fits": len(results), "complete": True})
     atomic_json(record, root / "report.json")
-    print(f"RANDOM10_COMPLETE {root / 'report.json'}", flush=True)
+    print(f"RANDOM20_COMPLETE {root / 'report.json'}", flush=True)
     return 0

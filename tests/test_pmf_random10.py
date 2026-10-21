@@ -32,12 +32,14 @@ def test_worker_cap():
 def test_mean_seed_selection():
     vals = [0.1, 0.2, 0.3]
     rows = [{"parameters": x, "per_seed": [
-        {"seed": seed, "selection_AUPRC": vals[j] - i * 0.001}
+        {"seed": seed, "selection_AUPRC": vals[j] - i * 0.001,
+         "selection_AUROC": 0.6 + j * 0.01}
         for j, seed in enumerate(HPO_SEEDS)]}
         for i, x in enumerate(sample_unique())]
     trials, winner = summarize(rows)
     assert len(trials) == 10
     assert winner["candidate_index"] == 0
+    assert abs(winner["mean_selection_AUROC"] - 0.61) < 1e-12
     bad = [dict(row) for row in rows]
     bad[0] = {**bad[0], "per_seed": bad[0]["per_seed"][:2]}
     with pytest.raises(HardContractError):

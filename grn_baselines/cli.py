@@ -19,9 +19,14 @@ def main(argv: list[str] | None = None) -> int:
     group.add_argument("--method", choices=["grnboost2", "genelink", "pmf_grn", "all"])
     group.add_argument("--smoke", action="store_true")
     group.add_argument("--hpo", action="store_true", help="Run frozen GENELink and PMF-GRN hyperparameter search")
+    group.add_argument("--pmf-random10", action="store_true", help="Run independent full-4000 PMF random10 diagnostic")
     group.add_argument("--hpo-pilot", choices=["genelink", "pmf_grn"], help="Run isolated diagnostic development-only HPO pilot")
+    parser.add_argument("--pmf-workers", type=int, default=10, help="PMF random10 maximum independent workers (1-10); adaptive CPU/memory cap")
     args = parser.parse_args(argv)
     try:
+        if args.pmf_random10:
+            from .pmf_random10 import run_random10
+            return run_random10(args.config, requested_workers=args.pmf_workers)
         if args.hpo_pilot:
             from .hpo_pilot import run_hpo_pilot
             return run_hpo_pilot(args.config, args.hpo_pilot)

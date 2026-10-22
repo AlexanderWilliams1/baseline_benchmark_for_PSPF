@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import os
 
 import numpy as np
 import torch
@@ -38,6 +39,73 @@ def _genelink_trial(config, contract, expression, params, seed):
         project_root=Path(__file__).resolve().parents[1],
     )
     return {"selection_AUPRC": float(auprc), "selected_epoch": int(best_epoch)}
+
+
+# Each GENELink worker owns its PyTorch/NumPy RNG and loaded read-only inputs.
+# Do not use a ThreadPoolExecutor: upstream GENELink resets process-global RNG.
+_GENELINK_WORKER_STATE = None
+
+
+def _init_genelink_worker(config_path, expected_identity):
+    from .config import load_config
+    global _GENELINK_WORKER_STATE
+    for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS",
+                 "NUMEXPR_NUM_THREADS"):
+        os.environ[name] = "1"
+    torch.set_num_threads(1)
+    config, resolved = load_config(config_path)
+    contract = build_wu_pspf_contract(config, resolved)
+    expression = load_cogaps_expression(config["cogaps_input_h5ad"])
+    if contract_identity(contract, config) != expected_identity:
+        raise HardContractError("GENELink HPO worker input/settings changed")
+    _GENELINK_WORKER_STATE = (config, contract, expression)
+
+
+def _genelink_fit_worker(job):
+    if _GENELINK_WORKER_STATE is None:
+        raise HardContractError("uninitialized GENELink HPO worker")
+    index, params, seed = job
+    config, contract, expression = _GENELINK_WORKER_STATE
+    result = _genelink_trial(config, contract, expression, params, seed)
+    if (not np.isfinite(result["selection_AUPRC"]) or
+            not 0 <= result["selection_AUPRC"] <= 1 or
+            not 1 <= result["selected_epoch"] <= int(config["genelink"]["epochs"])):
+        raise HardContractError("invalid GENELink HPO trial score/epoch")
+    return index, seed, result
+
+
+def _read_formal_shard(path, *, identity, method, index, params, seed):
+    if not path.is_file():
+        return None
+    try:
+        shard = json.loads(path.read_text(encoding="utf8"))
+    except (OSError, ValueError) as exc:
+        raise HardContractError(f"invalid formal HPO shard: {path}") from exc
+    if (shard.get("contract_identity") != identity or
+            shard.get("search_policy") != FORMAL_HPO_SEARCH_POLICY or
+            shard.get("method") != method or
+            shard.get("candidate_index") != index or
+            shard.get("parameters") != params or
+            shard.get("seed") != seed):
+        raise HardContractError(f"formal HPO resume identity mismatch: {path}")
+    outcome = shard.get("result")
+    if not isinstance(outcome, dict):
+        raise HardContractError(f"missing trial result in formal HPO shard: {path}")
+    try:
+        score = float(outcome["selection_AUPRC"])
+    except (TypeError, ValueError, KeyError, OverflowError) as exc:
+        raise HardContractError(f"invalid HPO score in shard: {path}") from exc
+    if not np.isfinite(score) or not 0 <= score <= 1:
+        raise HardContractError(f"nonfinite/out-of-range HPO score in shard: {path}")
+    if method == "pmf_grn":
+        if (outcome.get("full_budget") is not True or outcome.get("epochs_ran") != 4000
+                or outcome.get("stop_reason") != "max_epochs"):
+            raise HardContractError(f"PMF shard incomplete or early-stopped: {path}")
+    else:
+        epoch = outcome.get("selected_epoch")
+        if type(epoch) is not int or not 1 <= epoch <= 20:
+            raise HardContractError(f"invalid GENELink epoch in shard: {path}")
+    return outcome
 
 
 def _pmf_prior_matrix(expression, contract):
@@ -122,7 +190,7 @@ def _pmf_trial(config, data, prior, params, seed, root, *, full_budget=False):
             "validation_trace": trace, "hpo_policy": policy}
 
 
-def run_hpo(config_path, *, requested_workers=10):
+def run_hpo(config_path, *, requested_workers=10, genelink_workers=10):
     from .config import load_config
     from .raw_counts import reconstruct_raw_counts, validate_raw_counts_output
     import anndata as ad
@@ -185,14 +253,46 @@ def run_hpo(config_path, *, requested_workers=10):
             raise HardContractError("existing formal PMF prior cache differs from frozen input")
     else:
         np.save(prior_file, prior, allow_pickle=False)
+    # Two sequential pools prevent PMF and GENELink from competing for memory.
+    # Parent is the only shard writer; completion order never controls ranking.
+    pending_genelink = [(i, candidate, seed)
+                       for i, candidate in enumerate(methods["genelink"])
+                       for seed in HPO_SEEDS
+                       if _read_formal_shard(
+                           shard_root / f"genelink_{i:02d}_seed_{seed}.json",
+                           identity=identity, method="genelink", index=i,
+                           params=candidate, seed=seed) is None]
     pending_pmf = [(i, candidate, seed, config, shared_inputs, root)
                    for i, candidate in enumerate(methods["pmf_grn"])
                    for seed in HPO_SEEDS
-                   if not (shard_root / f"pmf_grn_{i:02d}_seed_{seed}.json").exists()]
+                   if _read_formal_shard(
+                       shard_root / f"pmf_grn_{i:02d}_seed_{seed}.json",
+                       identity=identity, method="pmf_grn", index=i,
+                       params=candidate, seed=seed) is None]
+    if pending_genelink:
+        effective_genelink_workers = choose_workers(genelink_workers)
+        print(f"FORMAL_GENELINK_HPO_START fits={len(pending_genelink)} "
+              f"workers={effective_genelink_workers}", flush=True)
+        with ProcessPoolExecutor(
+                max_workers=effective_genelink_workers, mp_context=get_context("spawn"),
+                initializer=_init_genelink_worker, initargs=(str(actual_path), identity)) as pool:
+            futures = {pool.submit(_genelink_fit_worker, job): job for job in pending_genelink}
+            for future in as_completed(futures):
+                index, candidate, seed = futures[future]
+                got_index, got_seed, result = future.result()
+                if (got_index, got_seed) != (index, seed):
+                    raise HardContractError("parallel GENELink HPO result identity mismatch")
+                atomic_json({"contract_identity": identity, "search_policy": FORMAL_HPO_SEARCH_POLICY,
+                             "method": "genelink", "candidate_index": index,
+                             "parameters": candidate, "seed": seed, "result": result},
+                            shard_root / f"genelink_{index:02d}_seed_{seed}.json")
+                print(f"FORMAL_GENELINK_HPO_FIT config={index} seed={seed}", flush=True)
     if pending_pmf:
-        effective_workers = choose_workers(requested_workers)
-        print(f"FORMAL_PMF_HPO_START fits={len(pending_pmf)} workers={effective_workers}", flush=True)
-        with ProcessPoolExecutor(max_workers=effective_workers, mp_context=get_context("spawn")) as pool:
+        effective_pmf_workers = choose_workers(requested_workers)
+        print(f"FORMAL_PMF_HPO_START fits={len(pending_pmf)} "
+              f"workers={effective_pmf_workers}", flush=True)
+        with ProcessPoolExecutor(max_workers=effective_pmf_workers,
+                                 mp_context=get_context("spawn")) as pool:
             futures = {pool.submit(full_budget_worker, job): (job[0], job[1], job[2])
                        for job in pending_pmf}
             for future in as_completed(futures):
@@ -211,27 +311,11 @@ def run_hpo(config_path, *, requested_workers=10):
             outcomes = []
             for seed in HPO_SEEDS:
                 trial_path = shard_root / f"{method}_{idx:02d}_seed_{seed}.json"
-                if trial_path.exists():
-                    shard = json.loads(trial_path.read_text(encoding="utf8"))
-                    if (shard.get("contract_identity") != identity
-                            or shard.get("method") != method
-                            or shard.get("candidate_index") != idx
-                            or shard.get("parameters") != candidate
-                            or shard.get("seed") != seed
-                            or shard.get("search_policy") != FORMAL_HPO_SEARCH_POLICY):
-                        raise HardContractError(f"formal HPO resume shard identity mismatch: {trial_path}")
-                    result = shard["result"]
-                else:
-                    if method == "genelink":
-                        result = _genelink_trial(config, contract, expression, candidate, seed)
-                    else:
-                        result = _pmf_trial(config, data, prior, candidate, seed, root, full_budget=True)
-                    if method == "pmf_grn" and (result["epochs_ran"] != 4000 or
-                            result["stop_reason"] != "max_epochs"):
-                        raise HardContractError("formal PMF HPO must complete 4000 epochs")
-                    atomic_json({"contract_identity": identity, "search_policy": FORMAL_HPO_SEARCH_POLICY,
-                                 "method": method, "candidate_index": idx, "parameters": candidate,
-                                 "seed": seed, "result": result}, trial_path)
+                result = _read_formal_shard(
+                    trial_path, identity=identity, method=method, index=idx,
+                    params=candidate, seed=seed)
+                if result is None:
+                    raise HardContractError(f"missing formal HPO trial: {trial_path}")
                 outcomes.append({"seed": seed, **result})
                 print(f"HPO_TRIAL method={method} index={idx} seed={seed} AUPRC={result['selection_AUPRC']}", flush=True)
             trials.append({"candidate_index": idx, "parameters": candidate, "per_seed": outcomes,

@@ -9,7 +9,7 @@ import torch
 
 from .contracts import HardContractError, atomic_json
 from .hpo_contract import (
-    HPO_SEEDS, GENELINK_GRID, HPO_SELECTION_SCHEMA, PMF_HPO_POLICY,
+    HPO_SEEDS, GENELINK_GRID, HPO_SELECTION_SCHEMA, PMF_HPO_POLICY, FORMAL_HPO_SEARCH_POLICY,
     checked_pmf_hpo_policy, pmf_validation_due, pmf_plateau_stopped,
     contract_identity, deterministic_pmf_grid,
     prior_row_holdout, selection_path, verify_selection, validate_pmf_author_settings,
@@ -163,7 +163,9 @@ def run_hpo(config_path):
                 if method == "genelink":
                     result = _genelink_trial(config, contract, expression, candidate, seed)
                 else:
-                    result = _pmf_trial(config, data, prior, candidate, seed, root)
+                    result = _pmf_trial(config, data, prior, candidate, seed, root, full_budget=True)
+                    if result['epochs_ran'] != 4000 or result['stop_reason'] != 'max_epochs':
+                        raise HardContractError('formal PMF-GRN HPO must complete 4000 epochs')
                 outcomes.append({"seed": seed, **result})
                 print(f"HPO_TRIAL method={method} index={idx} seed={seed} AUPRC={result['selection_AUPRC']}", flush=True)
             trials.append({"candidate_index": idx, "parameters": candidate, "per_seed": outcomes,
@@ -172,6 +174,8 @@ def run_hpo(config_path):
         # Deterministic tie breaker: earliest candidate in the frozen grid.
         selected[method] = max(trials, key=lambda t: t["mean_selection_AUPRC"])["parameters"]
     artifact = {"schema": HPO_SELECTION_SCHEMA, "contract_identity": identity,
+                "search_policy": FORMAL_HPO_SEARCH_POLICY,
+                "complete": True, "total_fits": sum(len(t["per_seed"]) for rows in records.values() for t in rows),
                 "pmf_hpo_policy": dict(PMF_HPO_POLICY),
                 "hpo_seeds": list(HPO_SEEDS), "selected": selected, "trials": records,
                 "selection_criteria": {"genelink": "TRRUST development AUPRC",

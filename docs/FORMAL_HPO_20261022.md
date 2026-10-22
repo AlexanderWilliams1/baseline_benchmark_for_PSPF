@@ -15,13 +15,13 @@ Branch: `feature/formal-baseline-hpo-20261022`. This supersedes the WIP HPO poli
 
 ```bash
 python -m grn_baselines.cli --config config/baseline_config.local.json --preflight
-python -m grn_baselines.cli --config config/baseline_config.local.json --hpo
+python -m grn_baselines.cli --config config/baseline_config.local.json --hpo --pmf-workers 10
 python -m grn_baselines.cli --config config/baseline_config.local.json --method all
 ```
 
 The HPO selection file is `config/baseline_config.local.hpo_selection.local.json`. This file is immutable after successful selection; the command refuses to overwrite it. Search identity, full trial tables, all fit seeds, fixed budgets and selection calculations are checked by `verify_selection` before release and before formal 20-seed inference.
 
-Per-fit restart shards live under `config/hpo_runtime/formal_hpo_trials/` (relative to the actual local config directory). When interrupted before completion, rerunning `--hpo` with the **same** config can reuse only shards whose frozen input identity, method, configuration, seed and search policy match. Once a final selection exists, rerunning HPO must refuse to overwrite it. Do not edit JSON shards manually, change any candidate, or use prior sealed-test results for parameter choice.
+The PMF 60 HPO fits use the previously tested spawn-process worker, capped at 10 one-compute-thread workers by CPU/memory safeguards. GENELink uses the exhaustive sequential grid. The simultaneous fit count is not the final benchmark 20-seed parallelism setting.\n\nPer-fit restart shards live under `config/hpo_runtime/formal_hpo_trials/` (relative to the actual local config directory). When interrupted before completion, rerunning `--hpo` with the **same** config can reuse only shards whose frozen input identity, method, configuration, seed and search policy match. Once a final selection exists, rerunning HPO must refuse to overwrite it. Do not edit JSON shards manually, change any candidate, or use prior sealed-test results for parameter choice.
 
 ## Scientific verification gates
 

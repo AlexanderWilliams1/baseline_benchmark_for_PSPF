@@ -1,334 +1,376 @@
-# Wu_2021 baseline benchmark 1.3.3
+# Wu 2021 Baseline Benchmark for PSPF
 
-This repository reproduces the Wu_2021 baseline benchmark used with PSPF v1.6.29.
-It runs GENELink, GRNBoost2 (Arboreto), and PMF-GRN for seeds `17`, `42`, and
-`101` (nine method-seed runs total) and compares them with the audited PSPF
-v1.6.29 repeated Joint comparator.
+This repository provides a reproducible benchmark of three gene regulatory network (GRN) inference methods, **GENELink**, **GRNBoost2**, and **PMF-GRN**, on the Wu 2021 malignant-epithelial-cell dataset used by the **GRN Predictions Source Provenance Framework (PSPF)**. It evaluates baseline predictions within the matched PSPF candidate, split, and sealed-test evaluation framework and reports their performance alongside the frozen PSPF v1.6.29 Joint (P+C) comparator.
 
-**Version transition:** v1.6.29 is the required comparator identity, not a relabeling of the historical v1.6.28 run. Obtain the genuine, read-only v1.6.29 frozen release, source ZIP, and independently verified repeated Joint artifacts for seeds 17/42/101 before exporting or running preflight. This repository does not ship those materials or claim that v1.6.29 metrics have been reproduced. Missing or incompatible artifacts must fail closed.
+The repository preserves method-specific training and model-selection procedures while enforcing the same frozen evaluation population and leakage controls. It records source and input identities, hyperparameter search decisions, seed-level predictions, and the final fairness audit. The baseline models provide **predictive-ranking comparisons**; the PSPF support-source audit is a distinct research objective. This benchmark does not claim that a high-scoring predicted edge is an experimentally verified regulatory interaction.
 
-Development evaluation selects epochs; the sealed test set is never used for
-selection or tuning. The repository preserves the GENELink evaluation-mode fix,
-fractional treatment of ties at the precision@100 boundary, and the registered
-AUPRC/AUROC definitions.
+Scientific input datasets and large results are distributed separately from the source code. For the underlying support-provenance framework, see [PSPF](https://github.com/AlexanderWilliams1/PSPF); for the upstream expression-program construction, see [PSPF-CoGAPS](https://github.com/AlexanderWilliams1/PSPF-CoGAPS).
 
-## Project structure
+## Repository structure
 
 ```text
 baseline_benchmark_for_PSPF/
-│
-├── README.md                         # setup and complete reproduction runbook
-├── requirements.txt                  # validated clean reproduction environment
-├── run_wu_baselines.ps1              # main PowerShell entry point
-│
+├── README.md                          # Project overview and complete reproduction guide
+├── LICENSE
+├── NOTICE
+├── CHECKSUMS.md                       # Release checksum information
+├── requirements.txt                   # Pinned baseline Python packages
+├── requirements-pilot-smac.txt        # Optional historical pilot dependencies
+├── run_wu_baselines.ps1               # Legacy PowerShell preflight/method wrapper
 ├── config/
-│   └── baseline_config.example.json  # template for local machine paths
-│
+│   └── baseline_config.example.json   # Copy and edit as baseline_config.local.json
 ├── grn_baselines/
-│   ├── cli.py                        # Python CLI: preflight, smoke, methods, all
-│   ├── runner.py                     # complete benchmark orchestration
-│   ├── config.py                     # config loading and hard path contracts
-│   ├── contracts.py                  # reproducibility and integrity checks
-│   ├── frozen_contract.py            # compact PSPF comparator contract loader
-│   ├── pspf_bridge.py                # PSPF comparator bridge
-│   ├── pspf_repeated.py              # repeated-seed comparator verification
-│   ├── raw_counts.py                 # Wu raw-count loading/alignment
-│   ├── wu_expression.py              # Wu expression input handling
-│   ├── evaluation/                   # shared metric implementation
+│   ├── cli.py                          # Existing command-line interface
+│   ├── config.py                       # Local JSON validation and path resolution
+│   ├── runner.py                       # Preflight, benchmark and final audits
+│   ├── parallel_runs.py                # Final method-by-seed process execution
+│   ├── seed_protocol.py                # Formal 20-seed roster and protocol identity
+│   ├── hpo_runner.py                   # Formal GENELink and PMF-GRN HPO
+│   ├── hpo_contract.py                 # Frozen HPO search and selection checks
+│   ├── pmf_random10.py                 # PMF worker implementation (historical filename)
+│   ├── pmf_prior_metric.py             # Held-out-prior metric implementation
+│   ├── formal_v4.py                    # PSPF v1.6.29 formal-v4 input bridge
+│   ├── pspf_bridge.py                  # PSPF comparator and provenance checks
+│   ├── pspf_repeated.py                # PSPF repeated-result verification
+│   ├── frozen_contract.py              # Frozen candidate/split/prior snapshot
+│   ├── contracts.py                    # Contract and artifact integrity utilities
+│   ├── adapter_integrity.py            # Original-method source integrity checks
+│   ├── wu_expression.py                # Wu expression input handling
+│   ├── raw_counts.py                   # Raw UMI-count reconstruction and QC
+│   ├── negative_sampling.py            # GENELink matched negative sampling
+│   ├── reporting.py                    # Metric tables and output aggregation
+│   ├── regression.py                   # Comparison with reference results
+│   ├── smoke.py                        # Self-contained smoke checks
+│   ├── evaluation/
+│   │   ├── common_evaluator.py         # Shared evaluation population and metrics
+│   │   └── exact_metrics.py            # Registered exact metric definitions
 │   └── methods/
-│       ├── genelink_adapter.py
-│       ├── grnboost2_adapter.py
-│       └── pmf_grn_adapter.py
-│
-├── third_party/                      # vendored method source used by adapters
-│   ├── arboreto/
-│   ├── genelink/
-│   └── pmf_grn/
-│
+│       ├── genelink_adapter.py         # GENELink training/scoring adapter
+│       ├── grnboost2_adapter.py        # GRNBoost2 training/scoring adapter
+│       ├── pmf_grn_adapter.py          # PMF-GRN training/scoring adapter
+│       └── pmf_native_selection.py     # PMF final checkpoint selection
+├── third_party/
+│   ├── THIRD_PARTY_MANIFEST.json       # Source identities and attribution
+│   ├── arboreto/                       # GRNBoost2 implementation
+│   ├── genelink/                       # GENELink implementation
+│   └── pmf_grn/                        # PMF-GRN implementation
 ├── tools/
-│   ├── export_frozen_contract.py     # build/verify compact PSPF v1.6.29 contract
-│   ├── recalculate_pspf_evaluation.py# recompute PSPF comparison metrics
-│   ├── build_release_results.py
-│   └── verify_v1_3_3_delivery.py
-│
-├── tests/                            # unit and reproducibility-contract tests
-└── docs/
-    ├── CONTRACT.md                   # detailed comparator-contract documentation
-    ├── REPRODUCTION.md               # compact reproduction notes
-    └── RELEASE.md
+│   ├── export_frozen_contract.py       # Frozen contract export/verification utility
+│   ├── recalculate_pspf_evaluation.py  # PSPF comparison evaluation utility
+│   ├── build_release_results.py        # Release results assembly
+│   ├── summarize_existing_results.py   # Existing results summary
+│   └── verify_v1_3_3_delivery.py        # Historical delivery verifier
+├── tests/                              # Code, scientific-contract and regression tests
+├── docs/
+│   ├── CONTRACT.md                     # Candidate, evidence and isolation contract
+│   ├── FORMAL_HPO_20261022.md          # Current formal HPO protocol
+│   ├── ORIGINAL_METHOD_HPO.md          # Original-method HPO design context
+│   ├── HPO_PILOT_20261019.md           # Historical pilot documentation
+│   ├── PMF_RANDOM10_FULL4000.md        # Historical filename; Random20 trial protocol
+│   ├── REPRODUCTION.md                 # Short reproduction checklist
+│   └── RELEASE.md                      # Release notes
+└── .github/                            # Continuous integration checks
 ```
 
-# Run and reproduce
+Local configuration, scientific inputs, restored environments, trained models and generated results are **not committed** to the repository. The directory layout above describes tracked source files; it does not imply that the external study data are included.
 
-Run the steps below from the repository root.
+## Workflow
 
-## 1. Get the project
+```text
+Wu malignant-cell expression + raw UMI counts + TF census
+                       +
+Verified PSPF v1.6.29 prepared inputs and 20-seed Joint results
+                       |
+                       v
+             Frozen contract / preflight
+                       |
+                       v
+          Development-only hyperparameter search
+          GENELink: 15 configs × 3 seeds = 45 fits
+          PMF-GRN: 20 configs × 3 seeds = 60 fits
+          GRNBoost2: no external supervised HPO
+                       |
+                 fixed selection
+                       v
+       Final baseline evaluation: 3 methods × 20 seeds
+                       |
+                       v
+       Sealed-test scores, metrics and fairness audit
+                       |
+                       v
+         Formal output manifest and comparison table
+```
 
-```powershell
+Hyperparameters are chosen using development-only objectives, not sealed-test labels. PMF-GRN searches 20 **unique** configurations sampled with a fixed search seed from an expanded 96-combination space; all 60 HPO fits use 4,000 epochs. Final PMF checkpoint selection retains the original marginal-likelihood-based procedure rather than substituting the HPO prior-recovery checkpoint. See [the formal HPO protocol](docs/FORMAL_HPO_20261022.md) for the frozen grids, seeds, selection criteria and limitations of the expanded search.
+
+# Reproduction guide
+
+Follow **Step 1 → Step 2 → Step 3 → Step 4 → Step 5**. Step 2 provides alternative environments; use only the execution commands for the environment you selected. All paths shown below are placeholders, **not paths from the authors' computer or server**.
+
+## Step 1. Get the source code and matching scientific inputs
+
+### 1.1 Download the published code
+
+New checkout:
+
+```bash
 git clone https://github.com/AlexanderWilliams1/baseline_benchmark_for_PSPF.git
-cd .\baseline_benchmark_for_PSPF
-Copy-Item .\config\baseline_config.example.json .\config\baseline_config.local.json
+cd baseline_benchmark_for_PSPF
 ```
 
-For an existing checkout:
+Existing checkout, **after the reviewed release has been merged into `main`**:
 
-```powershell
+```bash
+git switch main
 git pull --ff-only origin main
 ```
 
-Do not commit `baseline_config.local.json`, raw inputs, generated results,
-model files, caches, or machine-specific paths.
+For a manuscript-associated release, retain the exact commit or tag used for reproduction:
 
-## 2. Prepare the software environment
+```bash
+git rev-parse HEAD
+```
 
-This repository is Python-only. The validated clean reproduction environment is
-recorded in `requirements.txt`.
+### 1.2 Obtain the frozen inputs
 
-Create a new Conda environment:
+A simple arrangement is to place the checkout and external inputs under one shared workspace, with inputs outside the checkout. The inputs are not downloaded by the code. Follow the release's cited study-data record and the corresponding [PSPF](https://github.com/AlexanderWilliams1/PSPF) and [preprocessing repository](https://github.com/AlexanderWilliams1/data_preprocess_for_PSPF) instructions. Obtain matching, authorized **Wu malignant-only** preprocessing, raw UMI counts, independent human TF census, PSPF v1.6.29 source/prepared inputs, and PSPF's verified 20-seed Joint result artifacts. Check the release identifiers and published checksums; do not mix PSPF v1.6.28 with v1.6.29 results.
 
-```powershell
-conda create -n general python=3.13.9 pip -y
-conda activate general
+An illustrative directory layout (all names are placeholders) is:
+
+```text
+workspace/
+├── baseline_benchmark_for_PSPF/                 # Git checkout
+├── baseline-image.sif                           # Singularity route only
+└── study_inputs/                                # Outside the Git checkout
+    ├── data/
+    │   ├── preprocessed/
+    │   │   ├── cogaps_input.h5ad
+    │   │   ├── cell_metadata.csv                 # processed malignant cells, barcode ordered
+    │   │   └── human-tfs.csv
+    │   └── raw/Wu/Data_Wu2021_Breast/
+    │       ├── Exp_data_UMIcounts.mtx
+    │       ├── Genes.txt
+    │       └── Cells.csv                         # raw-cell index, not processed metadata
+    └── pspf/
+        ├── PSPF/grn_audit/_frozen_core.py
+        ├── PSPF/external_inputs/formal_20261015/wu_2021/
+        ├── PSPF/configs/formal_20261015/wu_2021.base.json
+        └── results/wu_2021/                    # matching PSPF v1.6.29 seed results
+```
+
+This tree is an **example arrangement**, not an asserted download-archive structure. Keep these inputs read-only and outside the checkout.
+
+## Step 2. Set up the software environment (choose one route)
+
+### Option A. Singularity / Apptainer image (recommended for Linux/HPC)
+
+**A1. Download the archived environment.** Obtain the baseline `.sif` image from the [Zenodo environment record](https://doi.org/10.5281/zenodo.23060002), shared with the archived Conda environment. Use the **actual file entry and checksum** on the record; do not infer the SIF filename from this README. The author-supplied image was used with `singularity exec` on a Linux HPC server.
+
+**A2. Verify the local image and runtime.** Choose whichever executable is installed on the host (`singularity` or `apptainer`). Examples below use `singularity`:
+
+```bash
+command -v singularity
+singularity inspect /path/to/workspace/baseline-image.sif
+singularity exec /path/to/workspace/baseline-image.sif python --version
+singularity exec /path/to/workspace/baseline-image.sif \
+  python -c 'import numpy, torch, pyro, anndata, sklearn; print("IMPORT PASS")'
+```
+
+**A3. Make sure the input and output paths are visible inside the container.** In Step 4, use `--bind /path/to/workspace:/path/to/workspace` for the shared filesystem containing the checkout and scientific inputs, or specify additional bind mounts if they reside on different filesystems. Host Conda is not needed for this option.
+
+### Option B. Archived Conda environment (native Python)
+
+**B1.** Obtain the matching archived Conda environment from the [Zenodo environment record](https://doi.org/10.5281/zenodo.23060002).
+
+**B2.** Restore it according to the **archive's actual format** and the instructions accompanying that artifact. Do not substitute an unpinned reinstall while claiming byte-identical environment recovery.
+
+**B3.** Activate the environment and verify:
+
+```bash
+python --version
+python -c 'import numpy, torch, pyro, anndata, sklearn; print("IMPORT PASS")'
+python -m pip check
+```
+
+Record the absolute path reported by `which python` (Linux) or `Get-Command python` (PowerShell) for the JSON in Step 3.
+
+### Option C. Manual Conda environment (fallback)
+
+**C1. Create the baseline environment:**
+
+```bash
+conda create -n baseline-repro python=3.13.9 pip -y
+conda activate baseline-repro
+```
+
+**C2. Install pinned dependencies:**
+
+```bash
 python -m pip install -r requirements.txt
 python -m pip check
 ```
 
-The requirements file already declares the PyTorch CPU wheel index and pins:
+**C3. Verify Python and tests:**
+
+```bash
+python -c 'import numpy, torch, pyro, anndata, sklearn; print("IMPORT PASS")'
+python -m pytest -m 'not external' -q
+```
+
+This reconstructs the specified Python dependencies but is not a claim of byte identity with the archived container. None of these routes requires R for the baseline benchmark.
+
+## Step 3. Edit the local JSON directly
+
+### 3.1 Create the local file
+
+```bash
+cp config/baseline_config.example.json config/baseline_config.local.json
+```
+
+For Windows PowerShell, use `Copy-Item` instead of `cp` if preferred. **Do not commit the edited local file.**
+
+### 3.2 Set your own paths
+
+Open `config/baseline_config.local.json` in a text editor. Replace the **path fields only** with absolute locations accessible to the chosen Python environment. For example (this fragment illustrates fields in the full JSON; **do not replace the full file with it**):
+
+```json
+{
+  "cogaps_input_h5ad": "/path/to/workspace/study_inputs/data/preprocessed/cogaps_input.h5ad",
+  "wu_preprocessing_root": "/path/to/workspace/study_inputs/data/preprocessed",
+  "wu_raw_data_root": "/path/to/workspace/study_inputs/data/raw/Wu/Data_Wu2021_Breast",
+  "cell_metadata_csv": "/path/to/workspace/study_inputs/data/preprocessed/cell_metadata.csv",
+  "human_tf_csv": "/path/to/workspace/study_inputs/data/preprocessed/human-tfs.csv",
+  "pspf_formal_root": "/path/to/workspace/study_inputs/pspf",
+  "pspf_formal_code_root": "/path/to/workspace/study_inputs/pspf/PSPF",
+  "pspf_wu_prepared_inputs_root": "/path/to/workspace/study_inputs/pspf/PSPF/external_inputs/formal_20261015/wu_2021",
+  "pspf_wu_results_root": "/path/to/workspace/study_inputs/pspf/results/wu_2021",
+  "pspf_wu_base_config": "/path/to/workspace/study_inputs/pspf/PSPF/configs/formal_20261015/wu_2021.base.json",
+  "historical_reference_results_dir": "/path/to/workspace/reference_results",
+  "output_dir": "/path/to/workspace/baseline_benchmark_for_PSPF/results",
+  "python_executable": "/path/to/python",
+  "parallel_workers": 2
+}
+```
+
+For the archived HPC SIF previously used with this codebase, the in-image Python was `/opt/conda/envs/baseline-repro/bin/python`; use that value **only when your image contains that executable**. For native Conda, enter the absolute path of the activated `python`. The `historical_reference_results_dir` must point to the appropriate actual historical baseline reference material, **not** PSPF Joint results by default; its evaluation-identity and availability rules are enforced by the repository.
+
+The processed `cell_metadata.csv` must contain `barcode` and `cell_type` columns aligned in order with the Wu CoGAPS input, with malignant-only rows. The `Cells.csv` inside the raw-count directory is a separate raw matrix index and must **not** be used as `cell_metadata_csv`.
+
+### 3.3 Preserve the scientific configuration
+
+Only change machine-specific paths and computational resource limits. Keep `delivery_version=1.4.0`, the registered formal protocol, frozen 20-seed roster, model settings, candidate/split evidence and HPO policy unchanged. The HPO worker counts are controlled by CLI options; `parallel_workers` controls final model-by-seed parallelism (permitted range: 1–8).
+
+The current loader requires `output_dir` to be **inside the checkout**. Set it to the `results/` directory shown above, which is already excluded from Git. Do **not** place logs directly in this directory: the final output audit accepts only a specific allowlist of result files.
+
+## Step 4. Execute the complete formal benchmark
+
+The run consists of three **automatic, sequential** program stages:
+
+1. **Preflight:** validate the raw expression, PSPF source/results, frozen candidate and split contracts, and evaluation identities.
+2. **HPO:** 45 GENELink fits plus 60 PMF-GRN fits; select by the registered development AUPRC objective. GRNBoost2 is not externally tuned.
+3. **Final benchmark:** run GENELink, GRNBoost2, and PMF-GRN across 20 formal seeds each, compute sealed-test metrics, and finalize audits.
+
+There is **no pause for manual approval** between stages. Run the block for your chosen environment; a failed command must prevent later stages. The output paths below assume `output_dir` was set to `results/` in Step 3.
+
+### Option A. Singularity on Linux/HPC
+
+**4A.1. Open a persistent tmux session** from the checkout:
+
+```bash
+cd /path/to/workspace/baseline_benchmark_for_PSPF
+mkdir -p run_logs
+tmux new -s baseline_formal
+```
+
+**4A.2. Inside tmux, start the existing CLI stages with one container launch.** Replace the example workspace prefix with your own absolute filesystem path. The checkout, input tree and SIF shown here share one bind mount; if they are on different volumes, add matching bind mounts. The short Python commands are the same CLI entries used by the repository; `set -e` stops the sequence at the first failure.
+
+```bash
+set -o pipefail
+singularity exec \
+  --bind /path/to/workspace:/path/to/workspace \
+  --pwd /path/to/workspace/baseline_benchmark_for_PSPF \
+  /path/to/workspace/baseline-image.sif bash -c '
+set -e
+python -u -m grn_baselines.cli --config config/baseline_config.local.json --preflight
+python -u -m grn_baselines.cli --config config/baseline_config.local.json --hpo --genelink-workers 10 --pmf-workers 10
+python -u -m grn_baselines.cli --config config/baseline_config.local.json --method all
+' 2>&1 | tee run_logs/formal_reproduction.log
+status=${PIPESTATUS[0]}
+printf 'PIPELINE_EXIT=%s\n' "$status"
+[ "$status" -eq 0 ]
+```
+
+**4A.3. Detach or inspect progress.** Press `Ctrl+B`, then `D` to detach from tmux. Reconnect with `tmux attach -t baseline_formal`, or read `run_logs/formal_reproduction.log` from another session. Do not launch a second HPO while the first one is active.
+
+If the host uses `apptainer` instead, replace the `singularity` executable with `apptainer`; the SIF and CLI stages are otherwise analogous. For batch-scheduled HPC systems, use the site's permitted job allocation or scheduler instead of assuming an interactive login node can host sustained computation.
+
+### Option B or C. Native Conda Python on Linux/macOS
+
+**4B.1.** Activate the matching environment and enter the checkout. Create the log directory outside the formal result directory:
+
+```bash
+cd /path/to/workspace/baseline_benchmark_for_PSPF
+mkdir -p run_logs
+```
+
+**4B.2.** Run the three CLI stages in a fail-fast chain:
+
+```bash
+set -o pipefail
+(
+  python -u -m grn_baselines.cli --config config/baseline_config.local.json --preflight &&
+  python -u -m grn_baselines.cli --config config/baseline_config.local.json --hpo --genelink-workers 10 --pmf-workers 10 &&
+  python -u -m grn_baselines.cli --config config/baseline_config.local.json --method all
+) 2>&1 | tee run_logs/formal_reproduction.log
+status=${PIPESTATUS[0]}
+printf 'PIPELINE_EXIT=%s\n' "$status"
+[ "$status" -eq 0 ]
+```
+
+**4B.3.** For long SSH sessions, use `tmux` or a scheduler as appropriate. Do not change HPO settings after seeing development results.
+
+### Windows PowerShell (native Conda)
+
+Activate the same pinned Python environment, then run the existing Python CLI directly. The historical `run_wu_baselines.ps1` does **not** orchestrate HPO and still expects an environment variable, so it is not the no-environment-variable route described here.
+
+```powershell
+python -u -m grn_baselines.cli --config config/baseline_config.local.json --preflight
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+python -u -m grn_baselines.cli --config config/baseline_config.local.json --hpo --genelink-workers 10 --pmf-workers 10
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+python -u -m grn_baselines.cli --config config/baseline_config.local.json --method all
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+```
+
+This is an available CLI route, not a claim of full real-data scientific validation on native Windows. The full SIF/HPC workflow and its resource behavior must be evaluated on the target execution platform.
+
+## Step 5. Inspect results and verify completion
+
+The pipeline saves the formal selection record independently of the final evaluation outputs:
 
 ```text
-torch==2.10.0+cpu
-torch-geometric==2.7.0
-pyro-ppl==1.9.1
+config/baseline_config.local.hpo_selection.local.json
+results/
+├── comparison/
+│   └── baseline_performance.tsv
+└── audit/
+    ├── baseline_seed_metrics.tsv
+    ├── sealed_test_scores.tsv.gz
+    ├── baseline_metric_differences.tsv
+    ├── baseline_fairness_audit.json
+    └── run_manifest.json
+run_logs/
+└── formal_reproduction.log
 ```
 
-Verify the main benchmark imports:
+The HPO artifact must identify **105 completed fits** (45 GENELink and 60 PMF-GRN); the final benchmark must contain **60 method-seed results** and a final `run_manifest.json` with `execution_status=COMPLETE`. Its required fairness and output-allowlist audits must pass. The logs should contain `PREFLIGHT_PASS` and `HPO_SELECTION_COMPLETE` and no terminating error. These are machine-verifiable completeness checks, **not** evidence of biological ground-truth regulation or superior model performance.
 
-```powershell
-python -c "import anndata, numpy, pandas, scipy, sklearn, torch, torch_geometric, pyro, dask, distributed; print('baseline environment import check: PASS')"
-```
+The formal output directory has a strict output-file allowlist. **Keep `run_logs/` outside `results/`; otherwise a valid computation may fail the final output audit.**
 
-Run the self-contained unit tests:
+If HPO is interrupted, the runner can reuse previously finished per-fit shards only after validating the same input/config/search identity; the final selection file is protected against overwrites. Final benchmark partial outputs are intentionally fail-closed, **not automatically resumable**. Do not delete partial data or mix results across config revisions without an explicit restart plan.
 
-```powershell
-python -m pytest -m "not external" -q
-```
+## Scientific provenance and limitations
 
-The repository intentionally contains no frozen scientific-input payload. The
-external frozen-contract tests are excluded from this command.
+The baseline study is a matched predictive benchmark rather than a direct validation of edge-level support provenance. HPO uses development evidence only. The PMF-GRN search range for `prior_std_log_U` and `initial_annealing_factor` was expanded as an explicit benchmark adaptation and must not be described as an unchanged author-default search. PMF HPO's held-out-prior recovery metric is not an independent biological ground truth. Sealed-test labels are withheld from HPO; final evaluation scores must not be used to adjust the search protocol retrospectively.
 
-### External frozen-contract tests
-
-Obtain the immutable, versioned Wu_2021 PSPF v1.6.23 frozen-input archive from
-the project Zenodo record, verify its published checksum, and extract the
-complete archive outside this checkout. The extracted directory must contain
-`manifest.json`, `contract_arrays.npz`, and the five contract TSV files.
-
-```powershell
-$env:WU_BASELINE_TEST_FROZEN_ROOT = "C:/path/to/wu_2021_pspf_v1.6.23"
-python -m pytest -m external -q
-```
-
-The loader verifies every payload-file hash against `manifest.json`; do not
-copy the frozen-input payload into this Git repository.
-
-## 3. Configure the local inputs
-
-The benchmark does not contain scientific inputs. Keep all external data and PSPF
-artifacts read-only and provide their locations through environment variables.
-
-Edit `config/baseline_config.local.json` only for local paths.
-
-The tracked template expects:
-
-```text
-WU_BASELINE_COGAPS_H5AD
-WU_BASELINE_WU_PREPROCESSING_ROOT
-WU_BASELINE_RAW_UMI_ROOT
-WU_BASELINE_CELL_METADATA_CSV
-WU_BASELINE_TF_CSV
-WU_BASELINE_OUTPUT_DIR
-WU_BASELINE_PYTHON
-
-WU_BASELINE_PSPF_FROZEN_ROOT
-WU_BASELINE_PSPF_REPEATED_METRICS
-WU_BASELINE_PSPF_SOURCE_ZIP
-WU_BASELINE_HISTORICAL_RESULTS_DIR
-```
-
-Set the corresponding PowerShell environment variables before running. Example:
-
-```powershell
-$env:WU_BASELINE_PYTHON = (Get-Command python).Source
-
-$env:WU_BASELINE_COGAPS_H5AD = "C:/path/to/Wu2021/cogaps_input.h5ad"
-$env:WU_BASELINE_WU_PREPROCESSING_ROOT = "C:/path/to/preprocessing/Wu2021"
-$env:WU_BASELINE_RAW_UMI_ROOT = "C:/path/to/Wu_2021/data"
-$env:WU_BASELINE_CELL_METADATA_CSV = "C:/path/to/Wu_2021/data/Cells.csv"
-$env:WU_BASELINE_TF_CSV = "C:/path/to/independent_tf_census.csv"
-
-$env:WU_BASELINE_PSPF_FROZEN_ROOT = "C:/path/to/PSPF/v1_6_29"
-$env:WU_BASELINE_PSPF_REPEATED_METRICS = "C:/path/to/repeated_seed_metrics.tsv"
-$env:WU_BASELINE_PSPF_SOURCE_ZIP = "C:/path/to/PSPF_v1.6.29_source.zip"
-$env:WU_BASELINE_HISTORICAL_RESULTS_DIR = "C:/path/to/historical_baseline_results"
-$env:WU_BASELINE_OUTPUT_DIR = (Join-Path (Get-Location) "output")
-```
-
-Use forward slashes in JSON paths. The benchmark rejects undefined variables,
-wrong cohort/version contracts, legacy PSPF comparator versions, duplicate seeds,
-and output paths that escape this project directory.
-
-## 4. Export the compact PSPF v1.6.29 contract
-
-This step reads the frozen PSPF release but writes only a compact verified
-snapshot inside this checkout.
-
-```powershell
-& $env:WU_BASELINE_PYTHON tools/export_frozen_contract.py `
-  --frozen-root $env:WU_BASELINE_PSPF_FROZEN_ROOT `
-  --repeated-seed-metrics $env:WU_BASELINE_PSPF_REPEATED_METRICS `
-  --source-zip $env:WU_BASELINE_PSPF_SOURCE_ZIP `
-  --output frozen_contracts/wu_2021_pspf_v1.6.29
-```
-
-The source PSPF files remain read-only.
-
-If the compact snapshot already exists, verify it instead of overwriting it:
-
-```powershell
-& $env:WU_BASELINE_PYTHON tools/export_frozen_contract.py `
-  --verify `
-  --frozen-root $env:WU_BASELINE_PSPF_FROZEN_ROOT `
-  --repeated-seed-metrics $env:WU_BASELINE_PSPF_REPEATED_METRICS `
-  --source-zip $env:WU_BASELINE_PSPF_SOURCE_ZIP `
-  --output frozen_contracts/wu_2021_pspf_v1.6.29
-```
-
-Detailed contract logic is documented in `docs/CONTRACT.md`.
-
-## 5. Recalculate the PSPF evaluation revision
-
-Create a local evaluation revision from the frozen PSPF predictions and labels:
-
-```powershell
-& $env:WU_BASELINE_PYTHON tools/recalculate_pspf_evaluation.py `
-  --frozen-root $env:WU_BASELINE_PSPF_FROZEN_ROOT `
-  --snapshot frozen_contracts/wu_2021_pspf_v1.6.29 `
-  --output pspf_v1.6.29_evaluation_revision
-```
-
-This recalculates AUPRC/AUROC and tie-aware precision/recall without modifying
-the original PSPF metric files.
-
-## 6. Run preflight
-
-Run:
-
-```powershell
-.\run_wu_baselines.ps1 -Preflight
-```
-
-A valid configuration must finish with:
-
-```text
-PREFLIGHT_PASS
-```
-
-and exit code `0`.
-
-Preflight verifies the Wu input alignment, adapter integrity, PSPF v1.6.29
-snapshot, repeated Joint comparator, ordered evaluation population, and required
-hash identities before training starts.
-
-## 7. Run the complete benchmark
-
-The complete reproduction is:
-
-```powershell
-.\run_wu_baselines.ps1 -Method all
-```
-
-Do not run individual methods when the goal is complete reproduction.
-
-The `all` entry point runs:
-
-```text
-GENELink   × seeds 17, 42, 101
-GRNBoost2  × seeds 17, 42, 101
-PMF-GRN    × seeds 17, 42, 101
-```
-
-for nine method-seed runs total, then verifies the PSPF repeated comparator,
-selection/final-refit consistency, fairness checks, and output allowlist.
-
-A complete run finishes with:
-
-```text
-execution_status=COMPLETE
-```
-
-## 8. Expected outputs
-
-The configured output root contains the formal benchmark outputs, including:
-
-```text
-comparison/
-└── baseline_performance.tsv
-
-audit/
-├── baseline_seed_metrics.tsv
-├── sealed_test_scores.tsv.gz
-├── baseline_metric_differences.tsv
-├── baseline_fairness_audit.json
-└── run_manifest.json
-```
-
-Interpretation:
-
-- `baseline_performance.tsv`: PSPF plus the three baseline summary rows.
-- `baseline_seed_metrics.tsv`: all nine method-seed results.
-- `sealed_test_scores.tsv.gz`: ordered sealed-test predictions.
-- `baseline_metric_differences.tsv`: new minus historical reference metrics.
-- `baseline_fairness_audit.json`: fairness/isolation audit.
-- `run_manifest.json`: input hashes, code/config identity, selection epochs,
-  final-fit epochs, and execution status.
-
-## 9. Acceptance criteria
-
-A complete reproduction requires all of the following:
-
-```text
-environment installation succeeds
-unit tests pass
-PSPF compact contract verifies
-PSPF evaluation revision completes
-PREFLIGHT_PASS
-9 method-seed runs complete
-fairness/output audits pass
-execution_status=COMPLETE
-```
-
-The registered benchmark seeds are exactly:
-
-```text
-17, 42, 101
-```
-
-The PSPF comparison uses its audited repeated Joint runs for those same three
-seeds. The PSPF primary seed `4217` is not included in that repeated-seed
-comparison.
-
-## Reproducibility boundary
-
-The benchmark is intentionally isolated from external mutable state:
-
-- scientific inputs remain read-only;
-- PSPF source/results remain read-only;
-- generated snapshots, evaluation revisions, runtime caches, and benchmark
-  outputs stay inside this checkout;
-- no raw inputs or machine-specific local configuration belong in GitHub;
-- the test set is never used for model selection;
-- source code, model settings, seeds, and evaluation definitions are not changed
-  during reproduction.
-
-For contract internals, see `docs/CONTRACT.md`. For release-specific notes, see
-`docs/RELEASE.md`.
+The external input record, data access/licence restrictions, reference-release checksums, container filename and container checksum should accompany the published manuscript/release. The archived image provides a reproducible software environment only when its **exact version and file identity** are pinned. See [scientific contract](docs/CONTRACT.md), [formal HPO](docs/FORMAL_HPO_20261022.md), [reproduction checklist](docs/REPRODUCTION.md), and [release notes](docs/RELEASE.md).

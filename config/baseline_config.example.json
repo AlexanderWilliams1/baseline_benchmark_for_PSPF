@@ -1,18 +1,18 @@
 {
   "delivery_version": "1.4.0",
   "cohort": "Wu_2021",
-  "cogaps_input_h5ad": "${WU_BASELINE_COGAPS_H5AD}",
-  "wu_preprocessing_root": "${WU_BASELINE_WU_PREPROCESSING_ROOT}",
-  "wu_raw_data_root": "${WU_BASELINE_RAW_UMI_ROOT}",
-  "cell_metadata_csv": "${WU_BASELINE_CELL_METADATA_CSV}",
+  "cogaps_input_h5ad": "/path/to/workspace/study_inputs/data/preprocessed/cogaps_input.h5ad",
+  "wu_preprocessing_root": "/path/to/workspace/study_inputs/data/preprocessed",
+  "wu_raw_data_root": "/path/to/workspace/study_inputs/data/raw/Wu/Data_Wu2021_Breast",
+  "cell_metadata_csv": "/path/to/workspace/study_inputs/data/preprocessed/cell_metadata.csv",
   "raw_cell_prefix": "Data_Wu2021_Breast_",
   "raw_matrix_file": "Exp_data_UMIcounts.mtx",
   "raw_genes_file": "Genes.txt",
   "raw_cells_file": "Cells.csv",
-  "human_tf_csv": "${WU_BASELINE_TF_CSV}",
+  "human_tf_csv": "/path/to/workspace/study_inputs/data/preprocessed/human-tfs.csv",
   "human_tf_column": "TF",
-  "output_dir": "${WU_BASELINE_OUTPUT_DIR}",
-  "python_executable": "${WU_BASELINE_PYTHON}",
+  "output_dir": "/path/to/workspace/baseline_benchmark_for_PSPF/results",
+  "python_executable": "/path/to/python",
   "seeds": [
     871309984,
     425820173,
@@ -91,8 +91,12 @@
   "reporting": {
     "max_missing_score_fraction": 0.01
   },
-  "historical_reference_results_dir": "${WU_BASELINE_HISTORICAL_RESULTS_DIR}",
+  "historical_reference_results_dir": "/path/to/workspace/reference_results",
   "benchmark_protocol": "wu-formal-v1629-matched-20seed-v1",
   "parallel_workers": 2,
-  "pspf_formal_root": "${WU_BASELINE_PSPF_FORMAL_ROOT}"
+  "pspf_formal_root": "/path/to/workspace/study_inputs/pspf",
+  "pspf_formal_code_root": "/path/to/workspace/study_inputs/pspf/PSPF",
+  "pspf_wu_prepared_inputs_root": "/path/to/workspace/study_inputs/pspf/PSPF/external_inputs/formal_20261015/wu_2021",
+  "pspf_wu_results_root": "/path/to/workspace/study_inputs/pspf/results/wu_2021",
+  "pspf_wu_base_config": "/path/to/workspace/study_inputs/pspf/PSPF/configs/formal_20261015/wu_2021.base.json"
 }

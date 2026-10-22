@@ -6,6 +6,7 @@ candidate/split/prior inputs. No sealed-test score is ever an HPO input.
 from __future__ import annotations
 
 import json
+import hashlib
 from pathlib import Path
 from typing import Any
 
@@ -91,6 +92,9 @@ def contract_identity(contract: Any, config: dict[str, Any]) -> dict[str, str]:
         "split_sha256": str(contract.hashes["split_sha256"]),
         "development_prior_sha256": sha256_file(contract.snapshot.snapshot_root / "development_prior_records.tsv"),
         "input_h5ad_sha256": sha256_file(config["cogaps_input_h5ad"]),
+        "hpo_method_settings_sha256": hashlib.sha256(json.dumps(
+            {method: config.get(method, {}) for method in ("genelink", "pmf_grn")},
+            sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf8")).hexdigest(),
     }
 
 

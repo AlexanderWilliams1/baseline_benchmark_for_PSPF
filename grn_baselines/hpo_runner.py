@@ -153,25 +153,50 @@ def run_hpo(config_path):
         "genelink": list(GENELINK_GRID),
         "pmf_grn": list(deterministic_pmf_grid()),
     }
+    # Durable per-fit records: interruption must never silently change the grid.
+    # A resumed run accepts only shards bound to the exact frozen inputs/candidate.
     records = {}
     selected = {}
+    shard_root = work / "formal_hpo_trials"
+    shard_root.mkdir(exist_ok=True)
+    expected_names = {f"{method}_{i:02d}_seed_{seed}.json"
+                      for method, candidates in methods.items()
+                      for i in range(len(candidates)) for seed in HPO_SEEDS}
+    unexpected = {p.name for p in shard_root.glob("*.json")} - expected_names
+    if unexpected:
+        raise HardContractError(f"unexpected formal HPO trial shards: {sorted(unexpected)}")
     for method, candidates in methods.items():
         trials = []
         for idx, candidate in enumerate(candidates):
             outcomes = []
             for seed in HPO_SEEDS:
-                if method == "genelink":
-                    result = _genelink_trial(config, contract, expression, candidate, seed)
+                trial_path = shard_root / f"{method}_{idx:02d}_seed_{seed}.json"
+                if trial_path.exists():
+                    shard = json.loads(trial_path.read_text(encoding="utf8"))
+                    if (shard.get("contract_identity") != identity
+                            or shard.get("method") != method
+                            or shard.get("candidate_index") != idx
+                            or shard.get("parameters") != candidate
+                            or shard.get("seed") != seed
+                            or shard.get("search_policy") != FORMAL_HPO_SEARCH_POLICY):
+                        raise HardContractError(f"formal HPO resume shard identity mismatch: {trial_path}")
+                    result = shard["result"]
                 else:
-                    result = _pmf_trial(config, data, prior, candidate, seed, root, full_budget=True)
-                    if result['epochs_ran'] != 4000 or result['stop_reason'] != 'max_epochs':
-                        raise HardContractError('formal PMF-GRN HPO must complete 4000 epochs')
+                    if method == "genelink":
+                        result = _genelink_trial(config, contract, expression, candidate, seed)
+                    else:
+                        result = _pmf_trial(config, data, prior, candidate, seed, root, full_budget=True)
+                    if method == "pmf_grn" and (result["epochs_ran"] != 4000 or
+                            result["stop_reason"] != "max_epochs"):
+                        raise HardContractError("formal PMF HPO must complete 4000 epochs")
+                    atomic_json({"contract_identity": identity, "search_policy": FORMAL_HPO_SEARCH_POLICY,
+                                 "method": method, "candidate_index": idx, "parameters": candidate,
+                                 "seed": seed, "result": result}, trial_path)
                 outcomes.append({"seed": seed, **result})
                 print(f"HPO_TRIAL method={method} index={idx} seed={seed} AUPRC={result['selection_AUPRC']}", flush=True)
             trials.append({"candidate_index": idx, "parameters": candidate, "per_seed": outcomes,
                            "mean_selection_AUPRC": float(np.mean([x["selection_AUPRC"] for x in outcomes]))})
         records[method] = trials
-        # Deterministic tie breaker: earliest candidate in the frozen grid.
         selected[method] = max(trials, key=lambda t: t["mean_selection_AUPRC"])["parameters"]
     artifact = {"schema": HPO_SELECTION_SCHEMA, "contract_identity": identity,
                 "search_policy": FORMAL_HPO_SEARCH_POLICY,

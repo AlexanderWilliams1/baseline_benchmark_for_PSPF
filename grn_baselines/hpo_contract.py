@@ -14,7 +14,17 @@ import numpy as np
 from .contracts import HardContractError, sha256_file
 
 HPO_SEEDS = (17, 42, 101)
-HPO_SELECTION_SCHEMA = "original-method-hpo-v2"
+HPO_SELECTION_SCHEMA = "formal-original-method-hpo-v3-full4000"
+PMF_SEARCH_SEED = 20261021
+PMF_SEARCH_TRIALS = 20
+PMF_FULL_EPOCHS = 4000
+FORMAL_HPO_SEARCH_POLICY = {
+    "genelink": {"strategy": "complete_grid", "candidate_count": 15},
+    "pmf_grn": {"strategy": "uniform_without_replacement", "candidate_count": 20,
+                "search_seed": PMF_SEARCH_SEED, "full_epochs": PMF_FULL_EPOCHS,
+                "early_stopping": False},
+}
+
 PMF_HPO_POLICY = {"max_epochs": 4000, "min_epochs": 1000,
                   "patience_epochs": 100, "first_interval": 10,
                   "later_interval": 25, "min_delta": 0.0}
@@ -38,12 +48,12 @@ def pmf_plateau_stopped(epoch: int, best_epoch: int) -> bool:
 
 GENELINK_GRID = tuple(
     {"learning_rate": lr, "output_dim": dim}
-    for lr in (0.001, 0.003, 0.005)
+    for lr in (0.001, 0.003, 0.005, 0.007, 0.009)
     for dim in (8, 16, 32)
 )
 PMF_A_STDS = (0.1, 0.2, 0.3, 0.4, 0.5, 1.0, 2.0, 4.0)
-PMF_U_STDS = (2.0, 5.0, 10.0)
-PMF_ANNEAL = (1.0, 10.0)
+PMF_U_STDS = (2.0, 5.0, 10.0, 20.0)
+PMF_ANNEAL = (1.0, 10.0, 20.0)
 
 
 AUTHOR_PMF_FIXED = {
@@ -84,27 +94,75 @@ def contract_identity(contract: Any, config: dict[str, Any]) -> dict[str, str]:
     }
 
 
+def _checked_finite_score(value: Any, name: str) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise HardContractError(f"{name} is not numeric") from exc
+    if not np.isfinite(number) or not 0 <= number <= 1:
+        raise HardContractError(f"{name} must be finite in [0,1]")
+    return number
+
+
 def verify_selection(selection: dict[str, Any], identity: dict[str, str]) -> None:
+    """Require reproducible, complete 45+60-fit HPO before final evaluation."""
     if selection.get("schema") != HPO_SELECTION_SCHEMA:
-        raise HardContractError("missing or incompatible original-method HPO selection schema")
+        raise HardContractError("incompatible formal original-method HPO schema")
     if selection.get("contract_identity") != identity:
-        raise HardContractError("HPO selection identity does not match the frozen benchmark inputs")
+        raise HardContractError("HPO input provenance identity mismatch")
     if selection.get("pmf_hpo_policy") != PMF_HPO_POLICY:
-        raise HardContractError("PMF HPO stopping policy identity mismatch")
+        raise HardContractError("PMF validation cadence identity mismatch")
+    if selection.get("search_policy") != FORMAL_HPO_SEARCH_POLICY:
+        raise HardContractError("HPO search budget or early-stop policy mismatch")
     if selection.get("hpo_seeds") != list(HPO_SEEDS):
-        raise HardContractError("HPO tuning seeds differ from preregistered [17,42,101]")
-    chosen = selection.get("selected", {})
-    if set(chosen) != {"genelink", "pmf_grn"}:
-        raise HardContractError("selection must contain GENELink and PMF-GRN, with GRNBoost2 untuned")
-    if chosen["genelink"] not in GENELINK_GRID:
-        raise HardContractError("GENELink selected parameters are not in frozen search grid")
-    pmf = chosen["pmf_grn"]
-    if set(pmf) != {"prior_std_logit_A", "prior_std_log_U", "initial_annealing_factor"}:
-        raise HardContractError("PMF selection parameter names do not match author-style search")
-    if (pmf["prior_std_logit_A"] not in PMF_A_STDS
-            or pmf["prior_std_log_U"] not in PMF_U_STDS
-            or pmf["initial_annealing_factor"] not in PMF_ANNEAL):
-        raise HardContractError("PMF selected parameters are outside author search ranges")
+        raise HardContractError("HPO seed roster mismatch")
+    if selection.get("sealed_test_used") is not False or selection.get("grnboost2_external_hpo") is not False:
+        raise HardContractError("HPO supervision-source flags mismatch")
+    if selection.get("complete") is not True or selection.get("total_fits") != 105:
+        raise HardContractError("HPO must complete exactly 105 fits")
+    if selection.get("selection_criteria") != {
+        "genelink": "TRRUST development AUPRC",
+        "pmf_grn": "held-out target-row CollecTRI prior AUPRC",
+    }:
+        raise HardContractError("HPO selection objectives differ")
+    chosen, trials = selection.get("selected"), selection.get("trials")
+    if not isinstance(chosen, dict) or set(chosen) != {"genelink", "pmf_grn"}:
+        raise HardContractError("GENELink and PMF-GRN selections both required")
+    if not isinstance(trials, dict) or set(trials) != {"genelink", "pmf_grn"}:
+        raise HardContractError("both complete HPO trial tables required")
+    expected = {"genelink": list(GENELINK_GRID), "pmf_grn": list(deterministic_pmf_grid())}
+    for method, candidates in expected.items():
+        rows = trials[method]
+        if not isinstance(rows, list) or len(rows) != len(candidates):
+            raise HardContractError(f"{method}: missing/extra HPO candidates")
+        means = []
+        for index, (row, candidate) in enumerate(zip(rows, candidates)):
+            if not isinstance(row, dict) or row.get("candidate_index") != index or row.get("parameters") != candidate:
+                raise HardContractError(f"{method}: candidate index/order/config mismatch")
+            outcomes = row.get("per_seed")
+            if not isinstance(outcomes, list) or len(outcomes) != len(HPO_SEEDS) or not all(isinstance(x, dict) for x in outcomes):
+                raise HardContractError(f"{method}: incomplete per-seed fits")
+            if [x.get("seed") for x in outcomes] != list(HPO_SEEDS):
+                raise HardContractError(f"{method}: fit seed mismatch")
+            scores = []
+            for outcome in outcomes:
+                scores.append(_checked_finite_score(outcome.get("selection_AUPRC"), method))
+                epoch = outcome.get("selected_epoch")
+                if type(epoch) is not int or not 1 <= epoch <= (PMF_FULL_EPOCHS if method == "pmf_grn" else 20):
+                    raise HardContractError(f"{method}: invalid selected epoch")
+                if method == "pmf_grn":
+                    if (outcome.get("full_budget") is not True
+                            or outcome.get("epochs_ran") != PMF_FULL_EPOCHS
+                            or outcome.get("stop_reason") != "max_epochs"):
+                        raise HardContractError("PMF HPO early-stopped or incomplete")
+                    _checked_finite_score(outcome.get("selection_AUROC"), "PMF AUROC")
+            mean = float(np.mean(scores))
+            if not np.isclose(row.get("mean_selection_AUPRC", float("nan")), mean, rtol=0, atol=1e-12):
+                raise HardContractError(f"{method}: altered mean AUPRC")
+            means.append(mean)
+        best = max(range(len(means)), key=lambda idx: means[idx])
+        if chosen[method] != candidates[best]:
+            raise HardContractError(f"{method}: selection not determined by trial means")
 
 
 def read_selection(path: str | Path, identity: dict[str, str]) -> dict[str, Any]:
@@ -128,18 +186,13 @@ def resolve_selected_settings(config: dict[str, Any], contract: Any, method: str
     return {**dict(config.get(method, {})), **selection["selected"][method]}
 
 
-def deterministic_pmf_grid() -> tuple[dict[str, float], ...]:
-    """Author-provided candidate values; deterministic 10-trial random search."""
-    rng = np.random.default_rng(20261019)
-    a = rng.choice(PMF_A_STDS, 10)
-    u = rng.choice(PMF_U_STDS, 10)
-    anneal = rng.choice(PMF_ANNEAL, 10)
-    return tuple(
-        {"prior_std_logit_A": float(a[i]),
-         "prior_std_log_U": float(u[i]),
-         "initial_annealing_factor": float(anneal[i])}
-        for i in range(10)
-    )
+def deterministic_pmf_grid(seed: int = PMF_SEARCH_SEED) -> tuple[dict[str, float], ...]:
+    """20 unique uniform random configurations from the 96-entry expanded grid."""
+    grid = [{"prior_std_logit_A": float(a), "prior_std_log_U": float(u),
+             "initial_annealing_factor": float(t)}
+            for a in PMF_A_STDS for u in PMF_U_STDS for t in PMF_ANNEAL]
+    indices = np.random.default_rng(seed).choice(len(grid), size=PMF_SEARCH_TRIALS, replace=False)
+    return tuple(grid[int(i)] for i in indices)
 
 
 def prior_row_holdout(prior: np.ndarray, *, seed: int, frac: float = 0.2):

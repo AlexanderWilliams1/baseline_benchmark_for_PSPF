@@ -10,10 +10,11 @@ from grn_baselines.hpo_contract import (
 
 
 def test_frozen_search_budgets_and_reproducibility():
-    assert len(GENELINK_GRID) == 9
+    assert len(GENELINK_GRID) == 15
     assert len(HPO_SEEDS) == 3
     assert deterministic_pmf_grid() == deterministic_pmf_grid()
-    assert len(deterministic_pmf_grid()) == 10
+    assert len(deterministic_pmf_grid()) == 20
+    assert len({tuple(sorted(x.items())) for x in deterministic_pmf_grid()}) == 20
 
 
 def test_pmf_prior_split_holds_out_target_rows_not_individual_edges():
@@ -32,27 +33,50 @@ def test_prior_split_rejects_no_positive_validation():
 
 
 def test_selection_fails_closed_on_identity_and_method_mutation():
-    identity = {
-        "candidate_sha256": "candidate",
-        "split_sha256": "split",
-        "development_prior_sha256": "prior",
-        "input_h5ad_sha256": "data",
-    }
+    from grn_baselines.hpo_contract import FORMAL_HPO_SEARCH_POLICY
+    identity = {"candidate_sha256": "candidate", "split_sha256": "split",
+                "development_prior_sha256": "prior", "input_h5ad_sha256": "data"}
+    trials = {}
+    for method, candidates in (("genelink", GENELINK_GRID),
+                               ("pmf_grn", deterministic_pmf_grid())):
+        trials[method] = []
+        for i, parameters in enumerate(candidates):
+            outcomes = []
+            for seed in HPO_SEEDS:
+                outcome = {"seed": seed, "selection_AUPRC": 0.1 + i * 0.001,
+                           "selected_epoch": 10}
+                if method == "pmf_grn":
+                    outcome.update(full_budget=True, epochs_ran=4000,
+                                   stop_reason="max_epochs", selection_AUROC=0.55)
+                outcomes.append(outcome)
+            trials[method].append({"candidate_index": i, "parameters": parameters,
+                                   "per_seed": outcomes,
+                                   "mean_selection_AUPRC": 0.1 + i * 0.001})
     selection = {
-        "schema": HPO_SELECTION_SCHEMA,
-        "pmf_hpo_policy": PMF_HPO_POLICY,
-        "contract_identity": identity,
-        "hpo_seeds": list(HPO_SEEDS),
-        "selected": {
-            "genelink": GENELINK_GRID[0],
-            "pmf_grn": deterministic_pmf_grid()[0],
-        },
+        "schema": HPO_SELECTION_SCHEMA, "pmf_hpo_policy": PMF_HPO_POLICY,
+        "search_policy": FORMAL_HPO_SEARCH_POLICY,
+        "contract_identity": identity, "hpo_seeds": list(HPO_SEEDS),
+        "selection_criteria": {"genelink": "TRRUST development AUPRC",
+                               "pmf_grn": "held-out target-row CollecTRI prior AUPRC"},
+        "complete": True, "total_fits": 105,
+        "sealed_test_used": False, "grnboost2_external_hpo": False,
+        "trials": trials, "selected": {"genelink": GENELINK_GRID[-1],
+                                      "pmf_grn": deterministic_pmf_grid()[-1]},
     }
     verify_selection(selection, identity)
     with pytest.raises(HardContractError):
         verify_selection(selection, {**identity, "split_sha256": "changed"})
     with pytest.raises(HardContractError):
         verify_selection({**selection, "selected": {**selection["selected"], "grnboost2": {}}}, identity)
+    import copy
+    early = copy.deepcopy(selection)
+    early["trials"]["pmf_grn"][0]["per_seed"][0]["epochs_ran"] = 1025
+    with pytest.raises(HardContractError):
+        verify_selection(early, identity)
+    incomplete = copy.deepcopy(selection)
+    incomplete["trials"]["genelink"].pop()
+    with pytest.raises(HardContractError):
+        verify_selection(incomplete, identity)
 
 
 def test_pmf_author_configuration_fails_closed():

@@ -122,7 +122,7 @@ def _pmf_trial(config, data, prior, params, seed, root, *, full_budget=False):
             "validation_trace": trace, "hpo_policy": policy}
 
 
-def run_hpo(config_path):
+def run_hpo(config_path, *, requested_workers=10):
     from .config import load_config
     from .raw_counts import reconstruct_raw_counts, validate_raw_counts_output
     import anndata as ad
@@ -165,6 +165,46 @@ def run_hpo(config_path):
     unexpected = {p.name for p in shard_root.glob("*.json")} - expected_names
     if unexpected:
         raise HardContractError(f"unexpected formal HPO trial shards: {sorted(unexpected)}")
+    # Run unfinished PMF fits concurrently using the same tested Random20 worker.
+    # Completed work is only reused after identity validation below.
+    from concurrent.futures import ProcessPoolExecutor, as_completed
+    from multiprocessing import get_context
+    from .pmf_random10 import _fit as full_budget_worker, choose_workers
+    shared_inputs = work / "formal_pmf_shared_inputs"
+    shared_inputs.mkdir(exist_ok=True)
+    counts_file, prior_file = shared_inputs / "counts.npy", shared_inputs / "prior.npy"
+    if counts_file.exists():
+        cached = np.load(counts_file, mmap_mode="r")
+        if cached.shape != data.shape or not np.array_equal(cached, data.numpy()):
+            raise HardContractError("existing formal PMF count cache differs from frozen input")
+    else:
+        np.save(counts_file, data.numpy(), allow_pickle=False)
+    if prior_file.exists():
+        cached = np.load(prior_file, mmap_mode="r")
+        if cached.shape != prior.shape or not np.array_equal(cached, prior):
+            raise HardContractError("existing formal PMF prior cache differs from frozen input")
+    else:
+        np.save(prior_file, prior, allow_pickle=False)
+    pending_pmf = [(i, candidate, seed, config, shared_inputs, root)
+                   for i, candidate in enumerate(methods["pmf_grn"])
+                   for seed in HPO_SEEDS
+                   if not (shard_root / f"pmf_grn_{i:02d}_seed_{seed}.json").exists()]
+    if pending_pmf:
+        effective_workers = choose_workers(requested_workers)
+        print(f"FORMAL_PMF_HPO_START fits={len(pending_pmf)} workers={effective_workers}", flush=True)
+        with ProcessPoolExecutor(max_workers=effective_workers, mp_context=get_context("spawn")) as pool:
+            futures = {pool.submit(full_budget_worker, job): (job[0], job[1], job[2])
+                       for job in pending_pmf}
+            for future in as_completed(futures):
+                index, candidate, seed = futures[future]
+                got_index, got_seed, result = future.result()
+                if got_index != index or got_seed != seed:
+                    raise HardContractError("parallel PMF HPO result identity mismatch")
+                atomic_json({"contract_identity": identity, "search_policy": FORMAL_HPO_SEARCH_POLICY,
+                             "method": "pmf_grn", "candidate_index": index, "parameters": candidate,
+                             "seed": seed, "result": result},
+                            shard_root / f"pmf_grn_{index:02d}_seed_{seed}.json")
+                print(f"FORMAL_PMF_HPO_FIT config={index} seed={seed}", flush=True)
     for method, candidates in methods.items():
         trials = []
         for idx, candidate in enumerate(candidates):

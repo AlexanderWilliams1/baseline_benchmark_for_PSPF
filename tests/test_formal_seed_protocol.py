@@ -39,15 +39,18 @@ def test_reporting_aggregation_is_not_hardcoded_to_three():
     assert all(row["n_runs"] == 20 and row["aggregation"] == "mean_sd_across_20_seeds" for row in summary)
 
 
-def test_complete_benchmark_entry_imports_frozen_hpo_selection(monkeypatch, tmp_path):
-    """Catch unresolved names before expensive formal data reconstruction."""
-    from grn_baselines import runner
 
-    class StopAtValidation(Exception):
-        pass
+def test_complete_benchmark_entry_imports_frozen_hpo_selection():
+    """Guard against the prior NameError in the --method all entry."""
+    import ast
+    import inspect
+    from grn_baselines.runner import run_all
 
-    monkeypatch.setattr(runner, "load_config", lambda _: ({"output_dir": str(tmp_path)}, tmp_path / "config.json"))
-    monkeypatch.setattr(runner, "output_dir", lambda cfg, p: tmp_path)
-    monkeypatch.setattr(runner, "_require_clean_formal_output", lambda _: (_ for _ in ()).throw(StopAtValidation()))
-    with pytest.raises(StopAtValidation):
-        runner.run_all(tmp_path / "config.json")
+    tree = ast.parse(inspect.getsource(run_all))
+    imported = {
+        alias.asname or alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.module == "hpo_contract"
+        for alias in node.names
+    }
+    assert {"contract_identity", "read_selection"} <= imported

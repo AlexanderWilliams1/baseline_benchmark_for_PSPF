@@ -735,6 +735,7 @@ def run_method(config_path: str | Path, method: str) -> int:
 
 def run_all(config_path: str | Path) -> int:
     from .wu_expression import load_cogaps_expression
+    from .hpo_contract import contract_identity, read_selection
     config, resolved_config_path = load_config(config_path)
     root = output_dir(config, resolved_config_path)
     _ensure_output(root)

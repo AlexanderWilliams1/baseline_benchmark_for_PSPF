@@ -17,8 +17,8 @@ def test_default_hpo_concurrency_and_process_rng_isolation():
     assert "ProcessPoolExecutor" in source
     assert 'get_context("spawn")' in source
     assert "initializer=_init_genelink_worker" in source
-    assert "choose_workers(genelink_workers)" in source
-    assert "choose_workers(requested_workers)" in source
+    assert "choose_workers(min(genelink_workers, len(pending_genelink)))" in source
+    assert "choose_workers(min(requested_workers, len(pending_pmf)))" in source
     assert "pending_genelink" in source and "pending_pmf" in source
     initializer = getsource(_init_genelink_worker)
     assert "torch.set_num_threads(1)" in initializer

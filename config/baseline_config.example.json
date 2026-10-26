@@ -85,6 +85,9 @@
     "hpo_val_after": 25,
     "hpo_min_epochs": 1000,
     "hpo_patience_epochs": 100,
+    "final_min_epochs": 1000,
+    "final_patience_epochs": 500,
+    "final_min_delta": 0,
     "mll_val_after": 100,
     "mll_samples": 100
   },

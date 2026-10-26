@@ -11,7 +11,8 @@ import torch
 from .contracts import HardContractError, atomic_json
 from .hpo_contract import (
     HPO_SEEDS, GENELINK_GRID, HPO_SELECTION_SCHEMA, PMF_HPO_POLICY, FORMAL_HPO_SEARCH_POLICY,
-    checked_pmf_hpo_policy, pmf_validation_due, pmf_plateau_stopped,
+    checked_pmf_hpo_policy, checked_pmf_final_policy, pmf_validation_due, pmf_plateau_stopped,
+    PMF_FINAL_POLICY, verify_pmf_trial_outcome,
     contract_identity, deterministic_pmf_grid,
     prior_row_holdout, selection_path, verify_selection, validate_pmf_author_settings,
 )
@@ -98,9 +99,7 @@ def _read_formal_shard(path, *, identity, method, index, params, seed):
     if not np.isfinite(score) or not 0 <= score <= 1:
         raise HardContractError(f"nonfinite/out-of-range HPO score in shard: {path}")
     if method == "pmf_grn":
-        if (outcome.get("full_budget") is not True or outcome.get("epochs_ran") != 4000
-                or outcome.get("stop_reason") != "max_epochs"):
-            raise HardContractError(f"PMF shard incomplete or early-stopped: {path}")
+        verify_pmf_trial_outcome(outcome)
     else:
         epoch = outcome.get("selected_epoch")
         if type(epoch) is not int or not 1 <= epoch <= 20:
@@ -177,7 +176,7 @@ def _pmf_trial(config, data, prior, params, seed, root, *, full_budget=False):
             if pmf_plateau_stopped(epoch, best_epoch):
                 if screening_would_stop_epoch is None:
                     screening_would_stop_epoch = epoch
-                if not full_budget:
+                if not full_budget and epoch < policy["max_epochs"]:
                     stop_reason = "prior_AUPRC_plateau"
                     break
     if best_epoch == 0:
@@ -197,6 +196,7 @@ def run_hpo(config_path, *, requested_workers=10, genelink_workers=10):
     config, actual_path = load_config(config_path)
     validate_pmf_author_settings(config.get("pmf_grn", {}))
     checked_pmf_hpo_policy(config.get("pmf_grn", {}))
+    checked_pmf_final_policy(config.get("pmf_grn", {}))
     destination = selection_path(actual_path)
     if destination.exists():
         raise HardContractError(f"HPO selection already exists; refusing overwrite: {destination}")
@@ -204,7 +204,7 @@ def run_hpo(config_path, *, requested_workers=10, genelink_workers=10):
     expression = load_cogaps_expression(config["cogaps_input_h5ad"])
     identity = contract_identity(contract, config)
     root = Path(__file__).resolve().parents[1]
-    work = destination.parent / "hpo_runtime"
+    work = destination.parent / "hpo_runtime" / "formal_es_v4"
     work.mkdir(exist_ok=True)
     raw_file = work / "wu_pmf_counts.h5ad"
     if not raw_file.exists():
@@ -237,7 +237,7 @@ def run_hpo(config_path, *, requested_workers=10, genelink_workers=10):
     # Completed work is only reused after identity validation below.
     from concurrent.futures import ProcessPoolExecutor, as_completed
     from multiprocessing import get_context
-    from .pmf_random10 import _fit as full_budget_worker, choose_workers
+    from .pmf_random10 import _fit_formal as early_stop_worker, choose_workers
     shared_inputs = work / "formal_pmf_shared_inputs"
     shared_inputs.mkdir(exist_ok=True)
     counts_file, prior_file = shared_inputs / "counts.npy", shared_inputs / "prior.npy"
@@ -293,7 +293,7 @@ def run_hpo(config_path, *, requested_workers=10, genelink_workers=10):
               f"workers={effective_pmf_workers}", flush=True)
         with ProcessPoolExecutor(max_workers=effective_pmf_workers,
                                  mp_context=get_context("spawn")) as pool:
-            futures = {pool.submit(full_budget_worker, job): (job[0], job[1], job[2])
+            futures = {pool.submit(early_stop_worker, job): (job[0], job[1], job[2])
                        for job in pending_pmf}
             for future in as_completed(futures):
                 index, candidate, seed = futures[future]
@@ -326,6 +326,7 @@ def run_hpo(config_path, *, requested_workers=10, genelink_workers=10):
                 "search_policy": FORMAL_HPO_SEARCH_POLICY,
                 "complete": True, "total_fits": sum(len(t["per_seed"]) for rows in records.values() for t in rows),
                 "pmf_hpo_policy": dict(PMF_HPO_POLICY),
+                "pmf_final_policy": dict(PMF_FINAL_POLICY),
                 "hpo_seeds": list(HPO_SEEDS), "selected": selected, "trials": records,
                 "selection_criteria": {"genelink": "TRRUST development AUPRC",
                                        "pmf_grn": "held-out target-row CollecTRI prior AUPRC"},

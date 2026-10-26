@@ -104,6 +104,24 @@ def _fit(job):
     return index, seed, result
 
 
+def _fit_formal(job):
+    """Formal early-stopping worker; historical full-budget diagnostic is untouched."""
+    for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS",
+                 "NUMEXPR_NUM_THREADS"):
+        os.environ[name] = "1"
+    import numpy as np
+    import torch
+    from .hpo_runner import _pmf_trial
+    from .hpo_contract import verify_pmf_trial_outcome
+    torch.set_num_threads(1)
+    index, params, seed, config, input_root, project_root = job
+    data = torch.as_tensor(np.load(input_root / "counts.npy", mmap_mode="r").copy())
+    prior = np.load(input_root / "prior.npy", mmap_mode="r").copy()
+    result = _pmf_trial(config, data, prior, params, seed, project_root, full_budget=False)
+    verify_pmf_trial_outcome(result)
+    return index, seed, result
+
+
 def _result_path(root, idx, seed):
     return root / "trials" / f"config_{idx:02d}_seed_{seed}.json"
 

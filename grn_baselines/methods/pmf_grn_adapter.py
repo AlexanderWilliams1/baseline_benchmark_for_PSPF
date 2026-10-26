@@ -367,6 +367,11 @@ def run_pmf_grn_seed(
             "final_fit_uses_development_evaluation": False,
             "checkpoint_selection": final_fit_audit["selection_metric"],
             "best_mll": final_fit_audit["best_mll"],
+            "stop_reason": final_fit_audit["stop_reason"],
+            "early_stop_triggered": final_fit_audit["early_stop_triggered"],
+            "stopping_policy": final_fit_audit["stopping_policy"],
+            "mll_rng_policy": final_fit_audit["mll_rng_policy"],
+            "mll_trace": final_fit_audit["mll_trace"],
         },
     }
     return write_method_seed_result(

@@ -17,6 +17,7 @@ import torch
 from pyro.infer import Trace_ELBO
 
 from ..contracts import HardContractError
+from ..hpo_contract import checked_pmf_final_policy, pmf_final_plateau_stopped
 from .pmf_grn_adapter import _make_svi, _posterior_a_mean
 
 
@@ -61,11 +62,10 @@ def fit_final_native(data: torch.Tensor, v_prior: torch.Tensor, *, seed: int,
                      config: dict[str, Any], project_root: Any):
     """Fit the full legal prior; retain the highest marginal likelihood checkpoint."""
     opts = config.get("pmf_grn", {})
-    epochs = int(opts.get("epochs", 4000))
-    every = int(opts.get("mll_val_after", 100))
-    samples = int(opts.get("mll_samples", 100))
-    if epochs <= 0 or every <= 0 or samples <= 0:
-        raise HardContractError("PMF native final-selection budget must be positive")
+    policy = checked_pmf_final_policy(opts)
+    epochs = policy["max_epochs"]
+    every = policy["interval"]
+    samples = policy["mll_samples"]
     svi, indices, u_prior, settings = _make_svi(
         data, v_prior, seed=seed, config=config, project_root=project_root
     )
@@ -92,22 +92,38 @@ def fit_final_native(data: torch.Tensor, v_prior: torch.Tensor, *, seed: int,
     best_epoch = 0
     best_state = None
     trace = []
+    stop_reason = "max_epochs"
+    epochs_ran = 0
     for epoch in range(1, epochs + 1):
         annealing = settings["initial_annealing_factor"] + (
             1.0 - settings["initial_annealing_factor"]
         ) * min(epoch - 1, settings["annealing_epochs"]) / settings["annealing_epochs"]
-        svi.step(indices, u_prior, data, annealing, None)
-        if epoch % every == 0 or epoch == epochs:
-            value = marginal_log_likelihood(native_model, indices, u_prior, data, samples)
-            trace.append({"epoch": epoch, "mll": value})
-            if value > best:
+        loss = float(svi.step(indices, u_prior, data, annealing, None))
+        if not np.isfinite(loss):
+            raise HardContractError("PMF final training loss became nonfinite")
+        epochs_ran = epoch
+        if epoch % every == 0:
+            # MLL Monte Carlo draws must not alter the ongoing Pyro-SVI RNG stream.
+            with torch.random.fork_rng(devices=[]):
+                torch.manual_seed(10_000_000 + int(seed) + epoch)
+                value = marginal_log_likelihood(native_model, indices, u_prior, data, samples)
+            if not np.isfinite(value):
+                raise HardContractError("nonfinite PMF IW-MLL")
+            if value > best + policy["min_delta"]:
                 best, best_epoch = value, epoch
                 best_state = copy.deepcopy(pyro.get_param_store().get_state())
+            trace.append({"epoch": epoch, "mll": value, "training_loss": loss,
+                          "best_so_far": best})
+            if epoch < epochs and pmf_final_plateau_stopped(epoch, best_epoch):
+                stop_reason = "mll_plateau"
+                break
     if best_state is None:
         raise HardContractError("no PMF marginal-likelihood-selected checkpoint")
     pyro.get_param_store().set_state(best_state)
     matrix = _posterior_a_mean(settings["posterior_samples"])
-    return matrix, {"selected_epoch": best_epoch, "final_fit_epochs": epochs,
+    return matrix, {"selected_epoch": best_epoch, "final_fit_epochs": epochs_ran,
                     "final_fit_seed": seed, "selection_metric": "IW_marginal_log_likelihood",
-                    "best_mll": best, "mll_trace": trace,
+                    "best_mll": best, "mll_trace": trace, "stop_reason": stop_reason,
+                    "early_stop_triggered": stop_reason == "mll_plateau",
+                    "stopping_policy": policy, "mll_rng_policy": "torch-fork-rng-seed-plus-epoch-v1",
                     "method": "official Gaussian3M/Pyro-SVI plus upstream MLL criterion"}

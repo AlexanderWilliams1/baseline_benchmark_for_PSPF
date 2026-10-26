@@ -15,7 +15,7 @@ import numpy as np
 from .contracts import HardContractError, sha256_file
 
 HPO_SEEDS = (17, 42, 101)
-HPO_SELECTION_SCHEMA = "formal-original-method-hpo-v3-full4000"
+HPO_SELECTION_SCHEMA = "formal-original-method-hpo-v4-es100-mll500"
 PMF_SEARCH_SEED = 20261021
 PMF_SEARCH_TRIALS = 20
 PMF_FULL_EPOCHS = 4000
@@ -23,12 +23,30 @@ FORMAL_HPO_SEARCH_POLICY = {
     "genelink": {"strategy": "complete_grid", "candidate_count": 15},
     "pmf_grn": {"strategy": "uniform_without_replacement", "candidate_count": 20,
                 "search_seed": PMF_SEARCH_SEED, "full_epochs": PMF_FULL_EPOCHS,
-                "early_stopping": False},
+                "early_stopping": True, "stop_policy": "epoch-patience-100"},
 }
 
 PMF_HPO_POLICY = {"max_epochs": 4000, "min_epochs": 1000,
                   "patience_epochs": 100, "first_interval": 10,
                   "later_interval": 25, "min_delta": 0.0}
+PMF_FINAL_POLICY = {"max_epochs": 4000, "min_epochs": 1000,
+                    "patience_epochs": 500, "interval": 100,
+                    "min_delta": 0.0, "mll_samples": 100}
+
+def checked_pmf_final_policy(settings: dict[str, Any]) -> dict[str, Any]:
+    actual = {"max_epochs": settings.get("epochs"),
+              "min_epochs": settings.get("final_min_epochs"),
+              "patience_epochs": settings.get("final_patience_epochs"),
+              "interval": settings.get("mll_val_after"),
+              "min_delta": settings.get("final_min_delta"),
+              "mll_samples": settings.get("mll_samples")}
+    if actual != PMF_FINAL_POLICY:
+        raise HardContractError(f"PMF final early stopping policy mismatch: {actual}")
+    return dict(PMF_FINAL_POLICY)
+
+def pmf_final_plateau_stopped(epoch: int, best_epoch: int) -> bool:
+    return (epoch >= PMF_FINAL_POLICY["min_epochs"] and best_epoch > 0
+            and epoch - best_epoch >= PMF_FINAL_POLICY["patience_epochs"])
 
 def checked_pmf_hpo_policy(settings: dict[str, Any]) -> dict[str, Any]:
     actual = {"max_epochs": settings.get("hpo_epochs"),
@@ -44,7 +62,8 @@ def pmf_validation_due(epoch: int) -> bool:
     return epoch > 0 and (epoch % (10 if epoch <= 100 else 25) == 0 or epoch == 4000)
 
 def pmf_plateau_stopped(epoch: int, best_epoch: int) -> bool:
-    return epoch >= 1000 and best_epoch > 0 and epoch - best_epoch >= 100
+    return (epoch >= PMF_HPO_POLICY["min_epochs"] and best_epoch > 0
+            and epoch - best_epoch >= PMF_HPO_POLICY["patience_epochs"])
 
 
 GENELINK_GRID = tuple(
@@ -108,6 +127,53 @@ def _checked_finite_score(value: Any, name: str) -> float:
     return number
 
 
+def verify_pmf_trial_outcome(outcome: dict[str, Any]) -> None:
+    """Reject incomplete, fabricated, or wrong-policy PMF HPO fit records."""
+    policy = PMF_HPO_POLICY
+    if outcome.get("full_budget") is not False or outcome.get("hpo_policy") != policy:
+        raise HardContractError("PMF fit does not use the frozen early-stop protocol")
+    epoch = outcome.get("epochs_ran")
+    best_epoch = outcome.get("selected_epoch")
+    if (type(epoch) is not int or not policy["min_epochs"] <= epoch <= policy["max_epochs"]
+            or not pmf_validation_due(epoch)):
+        raise HardContractError("PMF fit ended outside the legal validation/epoch range")
+    trace = outcome.get("validation_trace")
+    expected_epochs = [e for e in range(1, epoch + 1) if pmf_validation_due(e)]
+    if not isinstance(trace, list) or len(trace) != len(expected_epochs):
+        raise HardContractError("incomplete PMF validation trace")
+    best = -float("inf")
+    observed_best_epoch = 0
+    observed_best_auroc = None
+    for expected_epoch, point in zip(expected_epochs, trace):
+        if not isinstance(point, dict) or point.get("epoch") != expected_epoch:
+            raise HardContractError("PMF validation epochs are missing or reordered")
+        value = _checked_finite_score(point.get("prior_AUPRC"), "PMF prior AUPRC")
+        roc = _checked_finite_score(point.get("prior_AUROC"), "PMF prior AUROC")
+        try:
+            loss = float(point["training_loss"])
+        except (ValueError, TypeError, KeyError, OverflowError) as exc:
+            raise HardContractError("PMF trace has invalid training loss") from exc
+        if not np.isfinite(loss):
+            raise HardContractError("PMF trace has nonfinite training loss")
+        if value > best + policy["min_delta"]:
+            best, observed_best_epoch, observed_best_auroc = value, expected_epoch, roc
+        if not np.isclose(point.get("best_so_far", float("nan")), best, rtol=0, atol=1e-12):
+            raise HardContractError("PMF best-so-far trace inconsistent")
+        # It must not keep training past the first legal plateau.
+        if expected_epoch < epoch and pmf_plateau_stopped(expected_epoch, observed_best_epoch):
+            raise HardContractError("PMF training continued past an early-stop point")
+    if (best_epoch != observed_best_epoch or
+            not np.isclose(outcome.get("selection_AUPRC", float("nan")), best, rtol=0, atol=1e-12) or
+            not np.isclose(outcome.get("selection_AUROC", float("nan")), observed_best_auroc,
+                           rtol=0, atol=1e-12)):
+        raise HardContractError("PMF selected checkpoint does not match trace")
+    if epoch < policy["max_epochs"]:
+        if outcome.get("stop_reason") != "prior_AUPRC_plateau" or not pmf_plateau_stopped(epoch, best_epoch):
+            raise HardContractError("PMF early-stop reason/epoch inconsistent")
+    elif outcome.get("stop_reason") != "max_epochs":
+        raise HardContractError("PMF max-budget stop reason inconsistent")
+
+
 def verify_selection(selection: dict[str, Any], identity: dict[str, str]) -> None:
     """Require reproducible, complete 45+60-fit HPO before final evaluation."""
     if selection.get("schema") != HPO_SELECTION_SCHEMA:
@@ -116,6 +182,8 @@ def verify_selection(selection: dict[str, Any], identity: dict[str, str]) -> Non
         raise HardContractError("HPO input provenance identity mismatch")
     if selection.get("pmf_hpo_policy") != PMF_HPO_POLICY:
         raise HardContractError("PMF validation cadence identity mismatch")
+    if selection.get("pmf_final_policy") != PMF_FINAL_POLICY:
+        raise HardContractError("PMF final selection/stopping policy mismatch")
     if selection.get("search_policy") != FORMAL_HPO_SEARCH_POLICY:
         raise HardContractError("HPO search budget or early-stop policy mismatch")
     if selection.get("hpo_seeds") != list(HPO_SEEDS):
@@ -155,11 +223,7 @@ def verify_selection(selection: dict[str, Any], identity: dict[str, str]) -> Non
                 if type(epoch) is not int or not 1 <= epoch <= (PMF_FULL_EPOCHS if method == "pmf_grn" else 20):
                     raise HardContractError(f"{method}: invalid selected epoch")
                 if method == "pmf_grn":
-                    if (outcome.get("full_budget") is not True
-                            or outcome.get("epochs_ran") != PMF_FULL_EPOCHS
-                            or outcome.get("stop_reason") != "max_epochs"):
-                        raise HardContractError("PMF HPO early-stopped or incomplete")
-                    _checked_finite_score(outcome.get("selection_AUROC"), "PMF AUROC")
+                    verify_pmf_trial_outcome(outcome)
             mean = float(np.mean(scores))
             if not np.isclose(row.get("mean_selection_AUPRC", float("nan")), mean, rtol=0, atol=1e-12):
                 raise HardContractError(f"{method}: altered mean AUPRC")
@@ -187,6 +251,8 @@ def resolve_selected_settings(config: dict[str, Any], contract: Any, method: str
     selection = read_selection(path, contract_identity(contract, config))
     if method == "pmf_grn":
         validate_pmf_author_settings(config.get("pmf_grn", {}))
+        checked_pmf_hpo_policy(config.get("pmf_grn", {}))
+        checked_pmf_final_policy(config.get("pmf_grn", {}))
     return {**dict(config.get(method, {})), **selection["selected"][method]}
 
 

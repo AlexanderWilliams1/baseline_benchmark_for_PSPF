@@ -11,8 +11,8 @@ import pytest
 
 def test_default_hpo_concurrency_and_process_rng_isolation():
     import inspect
-    assert inspect.signature(run_hpo).parameters["requested_workers"].default == 10
-    assert inspect.signature(run_hpo).parameters["genelink_workers"].default == 10
+    assert inspect.signature(run_hpo).parameters["requested_workers"].default == 20
+    assert inspect.signature(run_hpo).parameters["genelink_workers"].default == 23
     source = getsource(run_hpo)
     assert "ProcessPoolExecutor" in source
     assert 'get_context("spawn")' in source

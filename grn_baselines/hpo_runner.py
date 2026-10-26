@@ -189,7 +189,7 @@ def _pmf_trial(config, data, prior, params, seed, root, *, full_budget=False):
             "validation_trace": trace, "hpo_policy": policy}
 
 
-def run_hpo(config_path, *, requested_workers=10, genelink_workers=10):
+def run_hpo(config_path, *, requested_workers=20, genelink_workers=23):
     from .config import load_config
     from .raw_counts import reconstruct_raw_counts, validate_raw_counts_output
     import anndata as ad
@@ -270,7 +270,7 @@ def run_hpo(config_path, *, requested_workers=10, genelink_workers=10):
                        identity=identity, method="pmf_grn", index=i,
                        params=candidate, seed=seed) is None]
     if pending_genelink:
-        effective_genelink_workers = choose_workers(genelink_workers)
+        effective_genelink_workers = choose_workers(min(genelink_workers, len(pending_genelink)))
         print(f"FORMAL_GENELINK_HPO_START fits={len(pending_genelink)} "
               f"workers={effective_genelink_workers}", flush=True)
         with ProcessPoolExecutor(
@@ -288,7 +288,7 @@ def run_hpo(config_path, *, requested_workers=10, genelink_workers=10):
                             shard_root / f"genelink_{index:02d}_seed_{seed}.json")
                 print(f"FORMAL_GENELINK_HPO_FIT config={index} seed={seed}", flush=True)
     if pending_pmf:
-        effective_pmf_workers = choose_workers(requested_workers)
+        effective_pmf_workers = choose_workers(min(requested_workers, len(pending_pmf)))
         print(f"FORMAL_PMF_HPO_START fits={len(pending_pmf)} "
               f"workers={effective_pmf_workers}", flush=True)
         with ProcessPoolExecutor(max_workers=effective_pmf_workers,

@@ -21,8 +21,8 @@ def main(argv: list[str] | None = None) -> int:
     group.add_argument("--hpo", action="store_true", help="Run frozen GENELink and PMF-GRN hyperparameter search")
     group.add_argument("--pmf-random20", action="store_true", help="Run independent full-4000 PMF expanded random20 diagnostic")
     group.add_argument("--hpo-pilot", choices=["genelink", "pmf_grn"], help="Run isolated diagnostic development-only HPO pilot")
-    parser.add_argument("--pmf-workers", type=int, default=10, help="PMF HPO maximum independent workers (1-10); adaptive CPU/memory cap")
-    parser.add_argument("--genelink-workers", type=int, default=10, help="GENELink HPO isolated workers (1-10), capped by CPU/memory")
+    parser.add_argument("--pmf-workers", type=int, default=20, help="PMF formal HPO requested workers (default 20); adaptive CPU/memory cap")
+    parser.add_argument("--genelink-workers", type=int, default=23, help="GENELink formal HPO requested workers (default 23); capped by CPU/memory")
     args = parser.parse_args(argv)
     try:
         if args.pmf_random20:

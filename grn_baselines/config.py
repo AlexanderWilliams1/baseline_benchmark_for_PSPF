@@ -72,6 +72,9 @@ def load_config(path: str | Path) -> tuple[dict[str, Any], Path]:
     workers = config.get("parallel_workers", 1)
     if type(workers) is not int or not 1 <= workers <= 8:
         raise HardContractError("parallel_workers must be in [1, 8]")
+    final_workers = config.get("pmf_final_workers", 20)
+    if type(final_workers) is not int or final_workers < 1:
+        raise HardContractError("pmf_final_workers must be a positive integer")
     project_root = config_path.parents[1]
     for key in ("output_dir",):
         resolved = path_from_config(config, key, config_path)

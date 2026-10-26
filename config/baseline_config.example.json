@@ -97,6 +97,7 @@
   "historical_reference_results_dir": "/path/to/workspace/reference_results",
   "benchmark_protocol": "wu-formal-v1629-matched-20seed-v1",
   "parallel_workers": 2,
+  "pmf_final_workers": 20,
   "pspf_formal_root": "/path/to/workspace/study_inputs/pspf",
   "pspf_formal_code_root": "/path/to/workspace/study_inputs/pspf/PSPF",
   "pspf_wu_prepared_inputs_root": "/path/to/workspace/study_inputs/pspf/PSPF/external_inputs/formal_20261015/wu_2021",

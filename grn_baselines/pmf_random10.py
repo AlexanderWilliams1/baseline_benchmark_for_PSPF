@@ -62,12 +62,17 @@ def _memory_limit() -> int:
 
 
 def choose_workers(requested: int, *, cpu: int | None = None, available_bytes: int | None = None) -> int:
-    if not 1 <= requested <= DEFAULT_WORKERS:
-        raise HardContractError("random PMF parallel workers must be 1..10")
+    if type(requested) is not int or requested < 1:
+        raise HardContractError("requested parallel workers must be a positive integer")
     cpus = _cpu_limit() if cpu is None else cpu
     memory = _memory_limit() if available_bytes is None else available_bytes
-    # Retain a minimum of two GiB available per independent PMF process.
-    return max(1, min(requested, max(1, cpus), max(1, memory // MEMORY_PER_WORKER_BYTES)))
+    if type(cpus) is not int or cpus < 1 or type(memory) is not int or memory < 0:
+        raise HardContractError("invalid CPU/memory capacity for parallel workers")
+    # Two GiB per worker is a conservative scheduler heuristic, not an
+    # empirical bound on peak resident memory.
+    if memory < MEMORY_PER_WORKER_BYTES:
+        raise HardContractError("insufficient available memory for even one isolated worker")
+    return min(requested, cpus, memory // MEMORY_PER_WORKER_BYTES)
 
 
 def sample_unique(seed: int = SEARCH_SEED) -> list[dict[str, float]]:

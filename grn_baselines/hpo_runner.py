@@ -205,7 +205,7 @@ def run_hpo(config_path, *, requested_workers=10, genelink_workers=10):
     identity = contract_identity(contract, config)
     root = Path(__file__).resolve().parents[1]
     work = destination.parent / "hpo_runtime" / "formal_es_v4"
-    work.mkdir(exist_ok=True)
+    work.mkdir(parents=True, exist_ok=True)
     raw_file = work / "wu_pmf_counts.h5ad"
     if not raw_file.exists():
         reconstruct_raw_counts(config, expression, raw_file, work / "pmf_raw_qc.json")

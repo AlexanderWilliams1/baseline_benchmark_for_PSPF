@@ -27,9 +27,9 @@ def test_worker_cap():
     assert choose_workers(10, cpu=24, available_bytes=24 * 1024**3) == 10
     assert choose_workers(10, cpu=4, available_bytes=24 * 1024**3) == 4
     assert choose_workers(10, cpu=24, available_bytes=6 * 1024**3) == 3
-    assert choose_workers(10, cpu=1, available_bytes=1024**3) == 1
     with pytest.raises(HardContractError):
-        choose_workers(11, cpu=24, available_bytes=24 * 1024**3)
+        choose_workers(10, cpu=1, available_bytes=1024**3)
+    assert choose_workers(11, cpu=24, available_bytes=24 * 1024**3) == 11
 
 
 def test_mean_seed_selection():

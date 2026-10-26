@@ -15,7 +15,7 @@ def test_pmf_fixed_patience_and_cadence():
     assert not pmf_plateau_stopped(999,800)
     assert not pmf_plateau_stopped(1000,925)
     assert pmf_plateau_stopped(1025,925)
-    assert HPO_SELECTION_SCHEMA == "formal-original-method-hpo-v3-full4000"
+    assert HPO_SELECTION_SCHEMA == "formal-original-method-hpo-v4-es100-mll500"
     with pytest.raises(HardContractError):
         checked_pmf_hpo_policy({**cfg,"hpo_patience_epochs":99})
 

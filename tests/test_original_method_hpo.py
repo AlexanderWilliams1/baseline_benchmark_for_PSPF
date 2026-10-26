@@ -4,7 +4,7 @@ import pytest
 
 from grn_baselines.contracts import HardContractError
 from grn_baselines.hpo_contract import (
-    GENELINK_GRID, HPO_SEEDS, HPO_SELECTION_SCHEMA, PMF_HPO_POLICY, deterministic_pmf_grid,
+    GENELINK_GRID, HPO_SEEDS, HPO_SELECTION_SCHEMA, PMF_HPO_POLICY, PMF_FINAL_POLICY, deterministic_pmf_grid,
     prior_row_holdout, verify_selection, validate_pmf_author_settings, AUTHOR_PMF_FIXED,
 )
 
@@ -46,14 +46,23 @@ def test_selection_fails_closed_on_identity_and_method_mutation():
                 outcome = {"seed": seed, "selection_AUPRC": 0.1 + i * 0.001,
                            "selected_epoch": 10}
                 if method == "pmf_grn":
-                    outcome.update(full_budget=True, epochs_ran=4000,
-                                   stop_reason="max_epochs", selection_AUROC=0.55)
+                    outcome.update(full_budget=False, epochs_ran=1000,
+                                   selected_epoch=900, hpo_policy=PMF_HPO_POLICY,
+                                   stop_reason="prior_AUPRC_plateau", selection_AUROC=0.55,
+                                   selection_AUPRC=0.1+i*0.001,
+                                   validation_trace=[
+                                       {"epoch": e, "prior_AUPRC": 0.1+i*0.001 if e >= 900 else 0.01,
+                                        "prior_AUROC": 0.55, "training_loss": 1.0,
+                                        "best_so_far": 0.1+i*0.001 if e >= 900 else 0.01}
+                                       for e in list(range(10,101,10))+list(range(125,1001,25))
+                                   ])
                 outcomes.append(outcome)
             trials[method].append({"candidate_index": i, "parameters": parameters,
                                    "per_seed": outcomes,
                                    "mean_selection_AUPRC": 0.1 + i * 0.001})
     selection = {
         "schema": HPO_SELECTION_SCHEMA, "pmf_hpo_policy": PMF_HPO_POLICY,
+        "pmf_final_policy": PMF_FINAL_POLICY,
         "search_policy": FORMAL_HPO_SEARCH_POLICY,
         "contract_identity": identity, "hpo_seeds": list(HPO_SEEDS),
         "selection_criteria": {"genelink": "TRRUST development AUPRC",

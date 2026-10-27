@@ -70,8 +70,8 @@ def load_config(path: str | Path) -> tuple[dict[str, Any], Path]:
     if config.get("benchmark_protocol") != FORMAL_PROTOCOL:
         raise HardContractError(f"benchmark_protocol must be {FORMAL_PROTOCOL}")
     workers = config.get("parallel_workers", 1)
-    if type(workers) is not int or not 1 <= workers <= 8:
-        raise HardContractError("parallel_workers must be in [1, 8]")
+    if type(workers) is not int or workers < 1:
+        raise HardContractError("parallel_workers must be a positive integer")
     final_workers = config.get("pmf_final_workers", 20)
     if type(final_workers) is not int or final_workers < 1:
         raise HardContractError("pmf_final_workers must be a positive integer")

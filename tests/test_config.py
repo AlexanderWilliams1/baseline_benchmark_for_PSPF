@@ -55,3 +55,21 @@ def test_environment_expansion_remains_supported_in_local_configs(tmp_path, monk
     monkeypatch.setenv("WU_BASELINE_COGAPS_H5AD", "/tmp/dummy/cogaps.h5ad")
     parsed, _ = load_config(local)
     assert parsed["cogaps_input_h5ad"] == "/tmp/dummy/cogaps.h5ad"
+
+
+def test_genelink_final_parallel_workers_accept_23_and_reject_invalid(tmp_path):
+    root = Path(__file__).resolve().parents[1]
+    original = json.loads((root / "config" / "baseline_config.example.json").read_text(encoding="utf-8"))
+    config_dir = tmp_path / "checkout" / "config"
+    config_dir.mkdir(parents=True)
+    original["output_dir"] = str(config_dir.parent / "results_genelink")
+    config_path = config_dir / "baseline_config.genelink.local.json"
+    original["parallel_workers"] = 23
+    config_path.write_text(json.dumps(original), encoding="utf-8")
+    loaded, _ = load_config(config_path)
+    assert loaded["parallel_workers"] == 23
+    for value in (0, -1, True, 2.5):
+        original["parallel_workers"] = value
+        config_path.write_text(json.dumps(original), encoding="utf-8")
+        with pytest.raises(HardContractError, match="parallel_workers"):
+            load_config(config_path)

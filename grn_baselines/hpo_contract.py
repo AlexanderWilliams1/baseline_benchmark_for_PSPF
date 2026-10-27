@@ -29,24 +29,45 @@ FORMAL_HPO_SEARCH_POLICY = {
 PMF_HPO_POLICY = {"max_epochs": 4000, "min_epochs": 1000,
                   "patience_epochs": 100, "first_interval": 10,
                   "later_interval": 25, "min_delta": 0.0}
+# Historical HPO-artifact protocol. Keep this exact value for already sealed
+# HPO artifacts, even when the final training budget is increased.
 PMF_FINAL_POLICY = {"max_epochs": 4000, "min_epochs": 1000,
                     "patience_epochs": 500, "interval": 100,
                     "min_delta": 0.0, "mll_samples": 100}
 
 def checked_pmf_final_policy(settings: dict[str, Any]) -> dict[str, Any]:
-    actual = {"max_epochs": settings.get("epochs"),
+    """Validate the independently configurable final-fit budget.
+
+    Legacy 'epochs' belongs to the frozen HPO settings and remains 4000;
+    'final_max_epochs' controls final fits only. Without the new key, old
+    4000-epoch runs are unchanged.
+    """
+    if settings.get("epochs") != PMF_FINAL_POLICY["max_epochs"]:
+        raise HardContractError("PMF HPO legacy epochs must remain 4000")
+    budget = settings.get("final_max_epochs", PMF_FINAL_POLICY["max_epochs"])
+    interval = PMF_FINAL_POLICY["interval"]
+    if (type(budget) is not int or budget < PMF_FINAL_POLICY["min_epochs"]
+            or budget % interval != 0):
+        raise HardContractError(
+            "pmf_grn.final_max_epochs must be an integer >= 1000, divisible by 100"
+        )
+    actual = {"max_epochs": budget,
               "min_epochs": settings.get("final_min_epochs"),
               "patience_epochs": settings.get("final_patience_epochs"),
               "interval": settings.get("mll_val_after"),
               "min_delta": settings.get("final_min_delta"),
               "mll_samples": settings.get("mll_samples")}
-    if actual != PMF_FINAL_POLICY:
+    expected = {**PMF_FINAL_POLICY, "max_epochs": budget}
+    if actual != expected:
         raise HardContractError(f"PMF final early stopping policy mismatch: {actual}")
-    return dict(PMF_FINAL_POLICY)
+    return expected
 
-def pmf_final_plateau_stopped(epoch: int, best_epoch: int) -> bool:
-    return (epoch >= PMF_FINAL_POLICY["min_epochs"] and best_epoch > 0
-            and epoch - best_epoch >= PMF_FINAL_POLICY["patience_epochs"])
+def pmf_final_plateau_stopped(
+    epoch: int, best_epoch: int, policy: dict[str, Any] | None = None
+) -> bool:
+    effective = PMF_FINAL_POLICY if policy is None else policy
+    return (epoch >= effective["min_epochs"] and best_epoch > 0
+            and epoch - best_epoch >= effective["patience_epochs"])
 
 def checked_pmf_hpo_policy(settings: dict[str, Any]) -> dict[str, Any]:
     actual = {"max_epochs": settings.get("hpo_epochs"),
@@ -105,6 +126,10 @@ def selection_path(config_path: str | Path) -> Path:
 
 
 def contract_identity(contract: Any, config: dict[str, Any]) -> dict[str, str]:
+    # The final training budget is not an HPO input. Strip only this explicit
+    # runtime key to preserve the exact SHA256 of existing frozen HPO artifacts.
+    hpo_pmf_settings = dict(config.get("pmf_grn", {}))
+    hpo_pmf_settings.pop("final_max_epochs", None)
     return {
         "snapshot_sha256": str(contract.snapshot.manifest["canonical_snapshot_sha256"]),
         "candidate_sha256": str(contract.hashes["candidate_sha256"]),
@@ -112,7 +137,7 @@ def contract_identity(contract: Any, config: dict[str, Any]) -> dict[str, str]:
         "development_prior_sha256": sha256_file(contract.snapshot.snapshot_root / "development_prior_records.tsv"),
         "input_h5ad_sha256": sha256_file(config["cogaps_input_h5ad"]),
         "hpo_method_settings_sha256": hashlib.sha256(json.dumps(
-            {method: config.get(method, {}) for method in ("genelink", "pmf_grn")},
+            {"genelink": config.get("genelink", {}), "pmf_grn": hpo_pmf_settings},
             sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf8")).hexdigest(),
     }
 

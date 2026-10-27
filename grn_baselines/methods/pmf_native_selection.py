@@ -114,7 +114,7 @@ def fit_final_native(data: torch.Tensor, v_prior: torch.Tensor, *, seed: int,
                 best_state = copy.deepcopy(pyro.get_param_store().get_state())
             trace.append({"epoch": epoch, "mll": value, "training_loss": loss,
                           "best_so_far": best})
-            if epoch < epochs and pmf_final_plateau_stopped(epoch, best_epoch):
+            if epoch < epochs and pmf_final_plateau_stopped(epoch, best_epoch, policy):
                 stop_reason = "mll_plateau"
                 break
     if best_state is None:

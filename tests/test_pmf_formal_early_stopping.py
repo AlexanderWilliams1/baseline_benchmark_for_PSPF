@@ -9,17 +9,23 @@ import pytest
 
 from grn_baselines.contracts import HardContractError
 from grn_baselines.hpo_contract import (
-    PMF_FINAL_POLICY, PMF_HPO_POLICY, checked_pmf_final_policy, contract_identity,
+    PMF_HISTORICAL_FINAL_POLICY, PMF_HPO_POLICY, checked_pmf_final_policy, contract_identity,
     pmf_final_plateau_stopped, pmf_plateau_stopped, pmf_validation_due,
     verify_pmf_trial_outcome,
 )
 
 
-def test_final_policy_is_explicit_and_rejects_drift():
-    settings = {"epochs":4000, "final_min_epochs":1000,
-                "final_patience_epochs":500, "mll_val_after":100,
-                "final_min_delta":0, "mll_samples":100}
-    assert checked_pmf_final_policy(settings) == PMF_FINAL_POLICY
+def test_final_policy_requires_explicit_runtime_budget_and_rejects_drift():
+    settings = {"epochs":4000, "final_max_epochs":10000,
+                "final_min_epochs":1000, "final_patience_epochs":500,
+                "mll_val_after":100, "final_min_delta":0, "mll_samples":100}
+    expected = {**PMF_HISTORICAL_FINAL_POLICY, "max_epochs":10000}
+    assert checked_pmf_final_policy(settings) == expected
+
+    legacy_config = {k:v for k,v in settings.items() if k != "final_max_epochs"}
+    with pytest.raises(HardContractError, match="final_max_epochs must be explicit"):
+        checked_pmf_final_policy(legacy_config)
+
     for name, value in (("final_patience_epochs", 100),
                         ("epochs", 20000), ("mll_val_after", 25),
                         ("mll_samples", 99), ("final_min_delta", 0.01)):
@@ -31,12 +37,13 @@ def test_final_budget_can_increase_without_changing_hpo_policy():
     base = {"epochs":4000, "final_min_epochs":1000,
             "final_patience_epochs":500, "mll_val_after":100,
             "final_min_delta":0, "mll_samples":100}
+    # These are regression-test examples, not a production allowlist/menu.
     for max_epochs in (4000, 10000, 20000):
         runtime = checked_pmf_final_policy({**base, "final_max_epochs":max_epochs})
         assert runtime["max_epochs"] == max_epochs
         assert runtime["patience_epochs"] == 500
         assert runtime["interval"] == 100
-    assert PMF_FINAL_POLICY["max_epochs"] == 4000
+    assert PMF_HISTORICAL_FINAL_POLICY["max_epochs"] == 4000
     for invalid in (True, 999, 1001, 10000.0, "10000", 0, -100, None):
         with pytest.raises(HardContractError):
             checked_pmf_final_policy({**base, "final_max_epochs": invalid})

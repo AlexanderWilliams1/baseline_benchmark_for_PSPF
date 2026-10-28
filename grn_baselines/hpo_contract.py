@@ -29,24 +29,29 @@ FORMAL_HPO_SEARCH_POLICY = {
 PMF_HPO_POLICY = {"max_epochs": 4000, "min_epochs": 1000,
                   "patience_epochs": 100, "first_interval": 10,
                   "later_interval": 25, "min_delta": 0.0}
-# Historical HPO-artifact protocol. Keep this exact value for already sealed
-# HPO artifacts, even when the final training budget is increased.
-PMF_FINAL_POLICY = {"max_epochs": 4000, "min_epochs": 1000,
-                    "patience_epochs": 500, "interval": 100,
-                    "min_delta": 0.0, "mll_samples": 100}
+# Serialized in the already-frozen HPO selection artifact under
+# "pmf_final_policy". This is a HISTORICAL protocol record, not the runtime
+# final-fit epoch cap. Keep its value unchanged for artifact compatibility.
+PMF_HISTORICAL_FINAL_POLICY = {"max_epochs": 4000, "min_epochs": 1000,
+                               "patience_epochs": 500, "interval": 100,
+                               "min_delta": 0.0, "mll_samples": 100}
 
 def checked_pmf_final_policy(settings: dict[str, Any]) -> dict[str, Any]:
-    """Validate the independently configurable final-fit budget.
+    """Validate the runtime final-fit budget, independently of frozen HPO.
 
-    Legacy 'epochs' belongs to the frozen HPO settings and remains 4000;
-    'final_max_epochs' controls final fits only. Without the new key, old
-    4000-epoch runs are unchanged.
+    Legacy 'epochs' and the sealed HPO selection artifact remain at 4000.
+    Final training must explicitly specify 'final_max_epochs'; missing it is
+    an error, never a silent fallback to the historical 4000-epoch budget.
     """
-    if settings.get("epochs") != PMF_FINAL_POLICY["max_epochs"]:
+    if settings.get("epochs") != PMF_HISTORICAL_FINAL_POLICY["max_epochs"]:
         raise HardContractError("PMF HPO legacy epochs must remain 4000")
-    budget = settings.get("final_max_epochs", PMF_FINAL_POLICY["max_epochs"])
-    interval = PMF_FINAL_POLICY["interval"]
-    if (type(budget) is not int or budget < PMF_FINAL_POLICY["min_epochs"]
+    if "final_max_epochs" not in settings:
+        raise HardContractError(
+            "pmf_grn.final_max_epochs must be explicit; set 10000 for the formal pipeline"
+        )
+    budget = settings["final_max_epochs"]
+    interval = PMF_HISTORICAL_FINAL_POLICY["interval"]
+    if (type(budget) is not int or budget < PMF_HISTORICAL_FINAL_POLICY["min_epochs"]
             or budget % interval != 0):
         raise HardContractError(
             "pmf_grn.final_max_epochs must be an integer >= 1000, divisible by 100"
@@ -57,7 +62,7 @@ def checked_pmf_final_policy(settings: dict[str, Any]) -> dict[str, Any]:
               "interval": settings.get("mll_val_after"),
               "min_delta": settings.get("final_min_delta"),
               "mll_samples": settings.get("mll_samples")}
-    expected = {**PMF_FINAL_POLICY, "max_epochs": budget}
+    expected = {**PMF_HISTORICAL_FINAL_POLICY, "max_epochs": budget}
     if actual != expected:
         raise HardContractError(f"PMF final early stopping policy mismatch: {actual}")
     return expected
@@ -65,7 +70,7 @@ def checked_pmf_final_policy(settings: dict[str, Any]) -> dict[str, Any]:
 def pmf_final_plateau_stopped(
     epoch: int, best_epoch: int, policy: dict[str, Any] | None = None
 ) -> bool:
-    effective = PMF_FINAL_POLICY if policy is None else policy
+    effective = PMF_HISTORICAL_FINAL_POLICY if policy is None else policy
     return (epoch >= effective["min_epochs"] and best_epoch > 0
             and epoch - best_epoch >= effective["patience_epochs"])
 
@@ -207,7 +212,7 @@ def verify_selection(selection: dict[str, Any], identity: dict[str, str]) -> Non
         raise HardContractError("HPO input provenance identity mismatch")
     if selection.get("pmf_hpo_policy") != PMF_HPO_POLICY:
         raise HardContractError("PMF validation cadence identity mismatch")
-    if selection.get("pmf_final_policy") != PMF_FINAL_POLICY:
+    if selection.get("pmf_final_policy") != PMF_HISTORICAL_FINAL_POLICY:
         raise HardContractError("PMF final selection/stopping policy mismatch")
     if selection.get("search_policy") != FORMAL_HPO_SEARCH_POLICY:
         raise HardContractError("HPO search budget or early-stop policy mismatch")

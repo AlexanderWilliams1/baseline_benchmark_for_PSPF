@@ -231,30 +231,104 @@ For Windows PowerShell, use `Copy-Item` instead of `cp` if preferred. **Do not c
 
 ### 3.2 Set your own paths
 
-Open `config/baseline_config.local.json` in a text editor. Replace the **path fields only** with absolute locations accessible to the chosen Python environment. For example (this fragment illustrates fields in the full JSON; **do not replace the full file with it**):
+Copy the example configuration to a local configuration file:
+
+```bash
+cp config/baseline_config.example.json config/baseline_config.local.json
+```
+
+Edit `config/baseline_config.local.json` and replace the example paths with absolute paths accessible to the selected Python environment. Scientific inputs are distributed separately from the source code and should remain outside the baseline repository. The raw and preprocessed study input archive is available at [Zenodo (10.5281/zenodo.22979436)](https://doi.org/10.5281/zenodo.22979436). The frozen PSPF prepared inputs and 20-seed results are distinct upstream artifacts; do not assume that the study input archive includes them.
+
+**Input directory organization**
+
+The following layout illustrates a Wu 2021 reproduction workspace based on an assembled HPC environment. Directory names may differ after extraction or on another machine. The entire frozen `prepared_inputs/wu_2021/` directory should be preserved, not just the example files shown.
+
+```text
+workspace/
+├── baseline_benchmark_for_PSPF/
+│   └── config/baseline_config.local.json
+├── baseline.sif
+├── input/
+│   ├── data_preprocess_dataset/
+│   │   ├── input/Wu/Data_Wu2021_Breast/
+│   │   │   ├── Exp_data_UMIcounts.mtx
+│   │   │   ├── Genes.txt
+│   │   │   └── Cells.csv
+│   │   └── output_of_datapreprocess/Wu2021/
+│   │       ├── cogaps_input.h5ad
+│   │       └── cell_metadata.csv
+│   └── PSPF/input/
+│       └── human-tfs.csv
+├── PSPF-formal-new/
+│   ├── grn_audit/
+│   ├── frozen_inputs/
+│   └── configs/formal_20261015/
+│       └── wu_2021.base.json
+└── pspf_reproduction_results/
+    ├── prepared_inputs/wu_2021/
+    │   ├── gene_table.tsv
+    │   ├── independent_tf_universe.tsv
+    │   ├── direct_priors.tsv
+    │   └── ... (other frozen input files)
+    └── formal_results/wu_2021/
+        ├── seed_<seed_1>/
+        ├── seed_<seed_2>/
+        └── ... (20 registered seeds)
+```
+
+**Configuration example**
+
+Replace `/path/to/workspace` with the absolute path to your workspace. This fragment illustrates path-related settings only; retain all remaining keys in the example configuration.
 
 ```json
 {
-  "cogaps_input_h5ad": "/path/to/workspace/study_inputs/data/preprocessed/cogaps_input.h5ad",
-  "wu_preprocessing_root": "/path/to/workspace/study_inputs/data/preprocessed",
-  "wu_raw_data_root": "/path/to/workspace/study_inputs/data/raw/Wu/Data_Wu2021_Breast",
-  "cell_metadata_csv": "/path/to/workspace/study_inputs/data/preprocessed/cell_metadata.csv",
-  "human_tf_csv": "/path/to/workspace/study_inputs/data/preprocessed/human-tfs.csv",
-  "pspf_formal_root": "/path/to/workspace/study_inputs/pspf",
-  "pspf_formal_code_root": "/path/to/workspace/study_inputs/pspf/PSPF",
-  "pspf_wu_prepared_inputs_root": "/path/to/workspace/study_inputs/pspf/PSPF/external_inputs/formal_20261015/wu_2021",
-  "pspf_wu_results_root": "/path/to/workspace/study_inputs/pspf/results/wu_2021",
-  "pspf_wu_base_config": "/path/to/workspace/study_inputs/pspf/PSPF/configs/formal_20261015/wu_2021.base.json",
-  "historical_reference_results_dir": "/path/to/workspace/reference_results",
+  "cogaps_input_h5ad": "/path/to/workspace/input/data_preprocess_dataset/output_of_datapreprocess/Wu2021/cogaps_input.h5ad",
+  "wu_preprocessing_root": "/path/to/workspace/input/data_preprocess_dataset/output_of_datapreprocess/Wu2021",
+  "wu_raw_data_root": "/path/to/workspace/input/data_preprocess_dataset/input/Wu/Data_Wu2021_Breast",
+  "cell_metadata_csv": "/path/to/workspace/input/data_preprocess_dataset/output_of_datapreprocess/Wu2021/cell_metadata.csv",
+  "human_tf_csv": "/path/to/workspace/input/PSPF/input/human-tfs.csv",
+
+  "pspf_formal_root": "/path/to/workspace/pspf_reproduction_results",
+  "pspf_formal_code_root": "/path/to/workspace/PSPF-formal-new",
+  "pspf_wu_prepared_inputs_root": "/path/to/workspace/pspf_reproduction_results/prepared_inputs/wu_2021",
+  "pspf_wu_results_root": "/path/to/workspace/pspf_reproduction_results/formal_results/wu_2021",
+  "pspf_wu_base_config": "/path/to/workspace/PSPF-formal-new/configs/formal_20261015/wu_2021.base.json",
+
+  "historical_reference_results_dir": "",
   "output_dir": "/path/to/workspace/baseline_benchmark_for_PSPF/results",
-  "python_executable": "/path/to/python",
-  "parallel_workers": 2
+  "python_executable": "/opt/conda/envs/baseline-repro/bin/python",
+  "parallel_workers": 2,
+  "pmf_final_workers": 20
 }
 ```
 
-For the archived HPC SIF previously used with this codebase, the in-image Python was `/opt/conda/envs/baseline-repro/bin/python`; use that value **only when your image contains that executable**. For native Conda, enter the absolute path of the activated `python`. The `historical_reference_results_dir` must point to the appropriate actual historical baseline reference material, **not** PSPF Joint results by default; its evaluation-identity and availability rules are enforced by the repository.
+**PSPF input dependencies**
 
-The processed `cell_metadata.csv` must contain `barcode` and `cell_type` columns aligned in order with the Wu CoGAPS input, with malignant-only rows. The `Cells.csv` inside the raw-count directory is a separate raw matrix index and must **not** be used as `cell_metadata_csv`.
+The baseline benchmark requires three distinct PSPF components:
+
+- **Formal source code:** `pspf_formal_code_root` must point to PSPF v1.6.29 source code, including `grn_audit/_frozen_core.py` and the frozen seed registry and hyperparameter files.
+- **Prepared inputs:** `pspf_wu_prepared_inputs_root` must contain the **complete frozen Wu formal-v4 input set** referenced by the base configuration, including the gene table, independent TF universe, prior records, supervision labels, CoGAPS summaries, and other required artifacts. These are derived outputs of the upstream PSPF preparation workflow and are retained as versioned, hashed reproduction inputs; they are not additional independent biological datasets.
+- **Completed comparator results:** `pspf_wu_results_root` must contain the 20 registered PSPF Joint (P+C) seed results, including run manifests, frozen-asset receipts, View A sealed-test predictions, and metrics.
+
+`pspf_formal_root` identifies the PSPF reproduction workspace. The four more specific PSPF paths identify the exact source code, prepared inputs, results, and frozen base configuration. They may reside in different directory trees. The directory tree above is illustrative, not a mandatory filesystem layout.
+
+The baseline workflow uses verified, existing PSPF Joint results as a comparator; it does **not** rerun PSPF training. Source identities, the frozen candidate universe and split, and the evaluation population are validated during preflight. The processed `cell_metadata.csv` must contain `barcode` and `cell_type` columns in the same order as the Wu CoGAPS input, restricted to malignant cells. The raw-count `Cells.csv` is a separate index and must not be used as processed cell metadata.
+
+**Optional historical comparison**
+
+`historical_reference_results_dir` is optional. Set it to `""` for a new independent reproduction without archived baseline comparisons. If configured, it must point to compatible **historical baseline results**, not the PSPF Joint result directory.
+
+**Execution settings and scientific configuration**
+
+Set `output_dir` to a new results directory **inside the baseline checkout**, and keep execution logs outside it. For Singularity, `python_executable` must identify an executable inside the image; verify the path rather than assuming every image uses `/opt/conda/envs/baseline-repro/bin/python`. Native Conda users should specify their environment's Python executable.
+
+`parallel_workers` controls final method-level execution, while `pmf_final_workers` controls PMF-GRN final-fit worker concurrency. Adapt resource settings to the available hardware without changing the registered seeds or scientific protocol.
+
+For the current formal PMF-GRN protocol, `pmf_grn.hpo_epochs` remains **4,000**, while `pmf_grn.final_max_epochs` is **10,000**. These govern different stages. The latter is a maximum training budget; final checkpoint selection follows marginal-log-likelihood early stopping. The historical `pmf_grn.epochs=4000` setting must also remain unchanged.
+
+Do not change the frozen seed registry, HPO search protocol, candidate or split definitions, supervision, or other scientific settings when adapting the configuration to a new machine.
+
+Run `--preflight` before HPO or final training. A successful file-path check alone does not establish input compatibility; the full preflight must pass.
 
 ### 3.3 Preserve the scientific configuration
 

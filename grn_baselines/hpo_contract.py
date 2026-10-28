@@ -36,6 +36,10 @@ PMF_HISTORICAL_FINAL_POLICY = {"max_epochs": 4000, "min_epochs": 1000,
                                "patience_epochs": 500, "interval": 100,
                                "min_delta": 0.0, "mll_samples": 100}
 
+# Backward-compatible name used by existing HPO verification and historical tests.
+# It denotes the serialized 4,000-epoch policy, not the final runtime budget.
+PMF_FINAL_POLICY = PMF_HISTORICAL_FINAL_POLICY
+
 def checked_pmf_final_policy(settings: dict[str, Any]) -> dict[str, Any]:
     """Validate the runtime final-fit budget, independently of frozen HPO.
 

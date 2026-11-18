@@ -106,6 +106,12 @@ A successful single-method run leaves `execution_status=PARTIAL` and runtime sha
 
 The optional `historical_reference_results_dir` compares **exactly matched** method/seed sets, edge identities and labels. An old 3-seed result cannot be used as a 20-seed reference. With this field empty, `baseline_metric_differences.tsv` is still created as a clearly marked not-configured audit output, not proof of historical metric equality.
 
+The result manifest's `code_hash` is a checkout-tree digest with fixed
+directory-name and file-type exclusions. Use the documented `results/`
+directory, which is excluded by name. Files under a different output directory
+name can contribute to the digest. Audit archived manifests with the checkout
+that produced them.
+
 ## Current release boundary
 
 The current `runner.run_all` produces the six output files and audits them. Only package/publicize a complete audited result with recorded source version, environment and verified source identities. **Do not use** `tools/legacy_v1_3_3/build_release_results.py` unmodified for v1.4.0: it still names and describes a 1.3.3 3-seed archive. `tools/legacy_v1_3_3/verify_v1_3_3_delivery.py` and `tools/legacy_v1_3_3/summarize_existing_results.py` are historical scripts with 3-seed assumptions, not invoked by the formal CLI. `tools/export_frozen_contract.py` and `tools/recalculate_pspf_evaluation.py` are independent historical maintenance utilities, **not** the current formal-v4 runtime snapshot path. Legacy v1.6.23 fixtures and v1.6.28 hashes are historical and must not be reused as current PSPF v1.6.29 identity receipts.

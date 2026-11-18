@@ -37,7 +37,8 @@ baseline_benchmark_for_PSPF/
 │   └── reporting.py                    # Per-seed scores and comparison tables
 ├── third_party/                        # Pinned upstream method implementations
 ├── tests/                              # Source/contract/regression tests
-├── tools/                              # Independent historical utilities
+├── tools/                              # Maintenance and explicitly isolated historical utilities
+│   └── legacy_v1_3_3/                 # Historical result-build/verify/summary scripts
 ├── docs/
 │   ├── DATA_PREPARATION.md             # Required inputs and optional regeneration
 │   └── REPRODUCTION.md                 # Environment, protocol, run and acceptance
@@ -165,6 +166,6 @@ The `--method all` path uses `parallel_workers` for its 60 final jobs; `pmf_fina
 
 A full run requires `execution_status=COMPLETE`, **60 baseline method–seed results**, and passed fairness/formal-output audits. The comparison table includes PSPF Joint and three baselines. A successful **single-method** run is instead `PARTIAL` by design. **[Acceptance checks](docs/REPRODUCTION.md#evidence-fairness-reporting)**
 
-The formal entry point is `grn_baselines/cli.py`. `run_wu_baselines.ps1` is a legacy wrapper and does not orchestrate HPO. The standalone `tools/build_release_results.py`, `tools/verify_v1_3_3_delivery.py` and `tools/summarize_existing_results.py` retain **historical 1.3.3** assumptions; they are not called by the current formal CLI and should not be used unmodified for a v1.4.0 release. [Historical checksums](CHECKSUMS.md) and [third-party/source attribution](NOTICE) remain available for provenance.
+The formal entry point is `grn_baselines/cli.py`. `run_wu_baselines.ps1` is a legacy wrapper and does not orchestrate HPO. The standalone `tools/legacy_v1_3_3/build_release_results.py`, `tools/legacy_v1_3_3/verify_v1_3_3_delivery.py` and `tools/legacy_v1_3_3/summarize_existing_results.py` retain **historical 1.3.3** assumptions; they are not called by the current formal CLI and should not be used unmodified for a v1.4.0 release. [Historical checksums](CHECKSUMS.md) and [third-party/source attribution](NOTICE) remain available for provenance.
 
 For the upstream framework and input preparation see [PSPF](https://github.com/AlexanderWilliams1/PSPF), [PSPF-CoGAPS](https://github.com/AlexanderWilliams1/PSPF-CoGAPS), and [data_preprocess_for_PSPF](https://github.com/AlexanderWilliams1/data_preprocess_for_PSPF).

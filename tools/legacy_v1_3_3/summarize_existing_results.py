@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pandas as pd
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from grn_baselines.config import load_config, output_dir
 from grn_baselines.contracts import HardContractError, atomic_json, atomic_table, sha256_file

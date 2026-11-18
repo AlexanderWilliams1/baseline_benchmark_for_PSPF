@@ -1,7 +1,8 @@
 """Integrity gate: freeze upstream source bytes; record, but do not hard-code, adapters.
 
-Adapter sha256 hashes change by design in a review PR. The original author
-implementations remain pinned and must match the independently audited blobs.
+Adapter sha256 hashes can change when maintained source code changes.
+The bundled original author implementations remain pinned and are checked
+independently of the adapter's own historical checksums.
 """
 from __future__ import annotations
 
@@ -10,8 +11,9 @@ from pathlib import Path
 
 from .contracts import HardContractError, sha256_file
 
-# Historical adapter checksums are retained as audit metadata only; these are
-# not valid expected hashes after this PR changes selection logic.
+# Historical adapter checksums are audit metadata, not expected hashes for
+# the current maintained adapters. Original upstream source hashes are checked
+# separately.
 V12_ADAPTER_SHA256 = {
     "grnboost2_adapter.py": "79afd586a16a56f21d28d8d04939633c548b49f10b828ce8388da0daedc1c798",
     "genelink_adapter.py": "cd7a8e37d0c3a4294c54d342f91bbd27da09b54ed035643b1e514e728b75bd11",

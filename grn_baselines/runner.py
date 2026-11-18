@@ -364,7 +364,11 @@ def _fairness_audit(contract: Any, output_root: str | Path) -> dict[str, Any]:
         "post_run": post_run,
         "method_inputs": {
             "GRNBoost2": {"expression": "log1p/processed CoGAPS input.X", "prior": "none", "supervision": "none"},
-            "GENELink": {"expression": "processed CoGAPS expression", "prior": "stage-sanitized CollecTRI topology", "supervision": "TRRUST positives for training labels; held-out labels excluded from positive training"},
+            "GENELink": {
+                "expression": "processed CoGAPS expression",
+                "prior": "visible stage-sanitized CollecTRI pairs excluded from the sampled negative set",
+                "supervision": "stage-specific TRRUST training positives define labels and the symmetric adjacency",
+            },
             "PMF-GRN": {"expression": "reconstructed raw UMI counts", "prior": "visible stage-sanitized CollecTRI prior", "supervision": "none"},
         },
     }
@@ -372,9 +376,9 @@ def _fairness_audit(contract: Any, output_root: str | Path) -> dict[str, Any]:
 
 def _code_hash(project_root: Path) -> str:
     digest = hashlib.sha256()
-    # Runtime/cache paths are deliberately configurable inside the checkout for
-    # reproducible, read-only source runs.  They must never affect the source
-    # code digest (and Windows temporary directories are not readable files).
+    # This checkout-tree digest excludes fixed path names and file types.
+    # Files under a custom output name can contribute. Use results/ for the
+    # documented output layout.
     excluded_dirs = {
         "runtime", ".runtime", "__pycache__", ".pytest_cache", ".git",
         "baseline_wu_v1.2_results", "baseline_wu_v1.3.2_results",

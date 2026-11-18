@@ -1,8 +1,9 @@
 """Compatibility facade for the byte-preserved baseline adapters.
 
-The filename remains because the v1.2 adapters import it. It now loads the
-exported v1.6.29 contract snapshot; PSPF code is neither copied nor imported
-while a benchmark is running.
+The filename remains as a stable interface used by the baseline adapters.
+The current formal-v4 path reconstructs a read-only PSPF contract snapshot
+from matching PSPF source and prepared inputs via formal_v4.py. PSPF models
+are not retrained; the snapshot is then consumed by the baseline adapters.
 """
 
 from __future__ import annotations

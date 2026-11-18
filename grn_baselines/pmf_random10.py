@@ -1,8 +1,9 @@
-"""Standalone, sealed-test-free PMF Random Search diagnostic.
+"""PMF workers for formal early-stopping HPO and a separate Random20 diagnostic.
 
-Twenty unique expanded-grid configurations x three frozen HPO seeds. Every fit
-runs 4,000 epochs; the existing early-stop policy is NOT used for termination.
-No official selection artifact is written or promoted to formal inference.
+The explicit --pmf-random20 diagnostic evaluates twenty unique expanded-grid
+configurations across the three HPO seeds with full 4,000-epoch fits and never
+produces a formal selection artifact. Formal --hpo imports _fit_formal here;
+that worker uses the independently specified formal early-stopping policy.
 """
 from __future__ import annotations
 

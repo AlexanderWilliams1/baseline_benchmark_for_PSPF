@@ -1,9 +1,10 @@
 #!/usr/bin/env python
 """Export or verify the small Wu_2021 PSPF v1.6.29 benchmark contract.
 
-This maintenance-only tool is the sole place where the benchmark reads the
-frozen PSPF implementation.  The normal benchmark runtime consumes the
-exported files only and never imports PSPF or ``grn_audit``.
+This is a historical maintenance utility for exporting and checking a PSPF
+contract snapshot. The current formal benchmark instead rebuilds and validates
+the matched PSPF contract at runtime; grn_baselines.formal_v4 dynamically loads
+PSPF source modules read-only. This tool is not the current formal-v4 path.
 """
 
 from __future__ import annotations

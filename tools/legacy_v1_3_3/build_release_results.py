@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Create the local GitHub Release results ZIP after a passed formal run."""
+"""Historical three-seed result-package builder, not for current formal runs."""
 
 from __future__ import annotations
 
@@ -56,7 +56,7 @@ def main() -> int:
             shutil.copy2(source, destination)
         (package / "RESULTS_README.md").write_text(
             "# Wu_2021 baseline benchmark v1.3.3 results\n\n"
-            "This archive contains the five formal artifacts from the complete 3-method x 3-seed run. "
+            "This historical archive contains the six listed deliverables from the complete 3-method x 3-seed run. "
             "PSPF is the read-only frozen v1.6.29 three-seed Joint comparator (17/42/101, sample SD); it was not retrained.\n\n"
             f"- PSPF source version: {manifest['pspf_v1629']['source_version']}\n"
             f"- Candidate edges: {manifest['candidate_count']}\n"

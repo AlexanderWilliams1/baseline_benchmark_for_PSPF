@@ -68,7 +68,7 @@ def _prior_adjacency(
         rows.extend([source_index, target_index])
         cols.extend([target_index, source_index])
     if not rows:
-        raise HardContractError("GENELink stage prior has no visible topology")
+        raise HardContractError("GENELink stage has no training-positive edges for adjacency")
     values = np.ones(len(rows), dtype=np.float32)
     matrix = sp.coo_matrix((values, (rows, cols)), shape=(len(expression.genes), len(expression.genes)))
     matrix.sum_duplicates()

@@ -1,4 +1,4 @@
-"""Isolated *diagnostic* HPO pilot; never writes a formal selection artifact.
+"""Optional development-only HPO diagnostic; never writes a formal selection artifact.
 
 The sealed-test edge set is not accessed by the objective functions. Results
 are descriptive only and MUST NOT authorize formal 20-seed inference.

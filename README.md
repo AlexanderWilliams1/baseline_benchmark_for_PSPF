@@ -27,7 +27,9 @@ baseline_benchmark_for_PSPF/
 │   ├── runner.py                       # Formal execution and acceptance audits
 │   ├── formal_v4.py                    # PSPF formal-v4 input/comparator checks
 │   ├── pspf_bridge.py                  # Frozen PSPF contract interface
-│   ├── hpo_runner.py                   # GENELink + PMF-GRN development HPO
+│   ├── hpo_runner.py                   # GENELink + PMF-GRN formal development HPO
+│   ├── hpo_pilot.py                    # Optional, nonformal diagnostic HPO
+│   ├── pmf_random10.py                # Formal PMF worker and optional Random20 diagnostic
 │   ├── hpo_contract.py                 # Frozen HPO/PMF checkpoint policies
 │   ├── parallel_runs.py                # Process-isolated formal seed jobs
 │   ├── wu_expression.py                # Wu expression alignment
@@ -56,7 +58,9 @@ flowchart TD
     CLI["cli.py<br/>command dispatch"]
     CFG["config.py<br/>local configuration"]
     RUN["runner.py<br/>preflight and formal audit"]
-    HPO["hpo_runner.py + hpo_contract.py<br/>development HPO"]
+    HPO["hpo_runner.py + hpo_contract.py<br/>formal development HPO"]
+    PMFW["pmf_random10.py::_fit_formal<br/>formal PMF early-stop worker"]
+    DIAG["hpo_pilot.py + pmf_random10.py<br/>explicit optional diagnostics"]
     PSPF["pspf_bridge.py + formal_v4.py<br/>PSPF v1.6.29 contract verification"]
     EXT["External PSPF source<br/>prepared inputs + 20-seed results"]
     DATA["wu_expression.py + raw_counts.py<br/>Wu inputs and QC"]
@@ -68,12 +72,15 @@ flowchart TD
     CLI --> CFG
     CLI --> RUN
     CLI --> HPO
+    CLI --> DIAG
+    HPO --> PMFW
     EXT --> PSPF
     PSPF --> RUN
     DATA --> RUN
     CFG --> RUN
     CFG --> HPO
     HPO --> METHODS
+    PMFW --> METHODS
     RUN --> PAR
     PAR --> METHODS
     VENDOR --> METHODS
@@ -81,7 +88,7 @@ flowchart TD
     REPORT --> RUN
 ```
 
-This is a **logical module map**, not an import graph or a claim that HPO and final scoring execute simultaneously. Formal runs reuse existing PSPF Joint results: the PSPF source is imported **read-only for contract reconstruction**, but PSPF models are **not retrained** here.
+This is a **logical module map**, not an import graph or a claim that HPO and final scoring execute simultaneously. `pmf_random10.py` houses both the formal HPO worker `_fit_formal` and an independently invoked full-budget Random20 diagnostic; `hpo_pilot.py` is diagnostic only. Neither optional diagnostic supplies the formal selection artifact. Formal runs reuse existing PSPF Joint results: the PSPF source is imported **read-only for contract reconstruction**, but PSPF models are **not retrained** here.
 
 ## Benchmark workflow
 
@@ -166,6 +173,6 @@ The `--method all` path uses `parallel_workers` for its 60 final jobs; `pmf_fina
 
 A full run requires `execution_status=COMPLETE`, **60 baseline method–seed results**, and passed fairness/formal-output audits. The comparison table includes PSPF Joint and three baselines. A successful **single-method** run is instead `PARTIAL` by design. **[Acceptance checks](docs/REPRODUCTION.md#evidence-fairness-reporting)**
 
-The formal entry point is `grn_baselines/cli.py`. `run_wu_baselines.ps1` is a legacy wrapper and does not orchestrate HPO. The standalone `tools/legacy_v1_3_3/build_release_results.py`, `tools/legacy_v1_3_3/verify_v1_3_3_delivery.py` and `tools/legacy_v1_3_3/summarize_existing_results.py` retain **historical 1.3.3** assumptions; they are not called by the current formal CLI and should not be used unmodified for a v1.4.0 release. [Historical checksums](CHECKSUMS.md) and [third-party/source attribution](NOTICE) remain available for provenance.
+The formal entry point is `grn_baselines/cli.py`, using `--preflight`, `--hpo`, then `--method all`. Explicit `--hpo-pilot` and `--pmf-random20` are optional diagnostics, not additional formal HPO systems. `run_wu_baselines.ps1` is a legacy wrapper and does not orchestrate HPO. The standalone `tools/legacy_v1_3_3/build_release_results.py`, `tools/legacy_v1_3_3/verify_v1_3_3_delivery.py` and `tools/legacy_v1_3_3/summarize_existing_results.py` retain **historical 1.3.3** assumptions; they are not called by the current formal CLI and should not be used unmodified for a v1.4.0 release. [Historical checksums](CHECKSUMS.md) and [third-party/source attribution](NOTICE) remain available for provenance.
 
 For the upstream framework and input preparation see [PSPF](https://github.com/AlexanderWilliams1/PSPF), [PSPF-CoGAPS](https://github.com/AlexanderWilliams1/PSPF-CoGAPS), and [data_preprocess_for_PSPF](https://github.com/AlexanderWilliams1/data_preprocess_for_PSPF).

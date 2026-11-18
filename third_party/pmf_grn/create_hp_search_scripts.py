@@ -17,7 +17,7 @@ template += " ".join([
     "--min-prior-hparam 0.0005 --max-prior-hparam 0.9995 --use-gpu --prior-std-logit-A {2} --prior-std-log-U {3}",
     "--val-after 100 --first-100-val-after 10 --val-gold-standard-path data/yeast/hp_search_prior_and_gs/val_gs_1.tsv",
     "--num-auprc-logit-sampling-iters 100",
-    "--val-kl-anneal-factor 1 --num-annealing-iters 999999 --min-annealing-factor {4} --guide-max-std-log-U 2"
+    "--val-kl-anneal-factor 1 --num-annealing-iters 999999 --initial-annealing-factor {4} --guide-max-std-log-U 2"
 ])
 
 possible_A_stds = [0.1, 0.2, 0.3, 0.4, 0.5, 1, 2, 4]

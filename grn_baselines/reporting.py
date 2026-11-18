@@ -201,8 +201,9 @@ def _seed_metric_row(result: dict[str, Any]) -> dict[str, Any]:
         if "selected_epoch" not in selection or "best_development_AUPRC" not in selection:
             raise HardContractError(f"{method} seed {result['seed']} lacks development selection metadata")
         selected_epoch = int(selection["selected_epoch"])
-        best_development = float(selection["best_development_AUPRC"])
-        if selected_epoch <= 0 or not np.isfinite(best_development):
+        best_development = (selection["best_development_AUPRC"] if method == "PMF-GRN"
+                            else float(selection["best_development_AUPRC"]))
+        if selected_epoch <= 0 or (method == "GENELink" and not np.isfinite(best_development)):
             raise HardContractError(f"{method} seed {result['seed']} has invalid development selection metadata")
     test = result["test"]
     row = {

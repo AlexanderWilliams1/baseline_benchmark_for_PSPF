@@ -44,3 +44,7 @@ verification/
 pspf_v1.6.28_evaluation_revision/
 DELIVERY_SUMMARY_ZH.md
 results_genelink_eval_corrected*/
+
+# Scientific HPO temporary raw counts, checkpoints, and local selection artifacts
+hpo_runtime/
+*.hpo_selection.local.json

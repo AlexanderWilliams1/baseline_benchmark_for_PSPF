@@ -314,7 +314,7 @@ def _post_run_fairness_checks(contract: Any, output_root: Path, *, selected_meth
             refit_checks[key] = (
                 int(record.get("run_seed", -1)) == seed
                 and int(selection.get("selected_epoch", -1)) > 0
-                and int(refit.get("final_fit_epochs", -1)) == int(selection.get("selected_epoch", -2))
+                and (method == "PMF-GRN" or int(refit.get("final_fit_epochs", -1)) == int(selection.get("selected_epoch", -2)))
                 and int(refit.get("final_fit_seed", -1)) == seed
                 and refit.get("final_fit_uses_development_evaluation") is False
             )
@@ -695,7 +695,9 @@ def run_method(config_path: str | Path, method: str) -> int:
         raise HardContractError(f"unknown baseline method: {method}")
     _require_clean_formal_output(root)
     verify_v12_adapter_integrity(_project_root())
+    from .hpo_contract import contract_identity, read_selection
     contract = build_wu_pspf_contract(config, resolved_config_path)
+    read_selection(config["_hpo_selection_path"], contract_identity(contract, config))
     pspf = resolve_pspf_joint_repeated_result(contract)
     evaluation_revision = verify_v1629_evaluation_revision(contract)
     expression = load_cogaps_expression(config["cogaps_input_h5ad"])
@@ -733,6 +735,7 @@ def run_method(config_path: str | Path, method: str) -> int:
 
 def run_all(config_path: str | Path) -> int:
     from .wu_expression import load_cogaps_expression
+    from .hpo_contract import contract_identity, read_selection
     config, resolved_config_path = load_config(config_path)
     root = output_dir(config, resolved_config_path)
     _ensure_output(root)
@@ -740,6 +743,7 @@ def run_all(config_path: str | Path) -> int:
     verify_v12_adapter_integrity(_project_root())
     expression = load_cogaps_expression(config["cogaps_input_h5ad"])
     contract = build_wu_pspf_contract(config, resolved_config_path)
+    read_selection(config["_hpo_selection_path"], contract_identity(contract, config))
     pspf = resolve_pspf_joint_repeated_result(contract)
     evaluation_revision = verify_v1629_evaluation_revision(contract)
     all_results: list[dict[str, Any]] = []

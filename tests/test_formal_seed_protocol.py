@@ -37,3 +37,20 @@ def test_reporting_aggregation_is_not_hardcoded_to_three():
     summary = aggregate_baseline_performance(pd.DataFrame(rows), FORMAL_SEEDS)
     assert len(summary) == 3
     assert all(row["n_runs"] == 20 and row["aggregation"] == "mean_sd_across_20_seeds" for row in summary)
+
+
+
+def test_complete_benchmark_entry_imports_frozen_hpo_selection():
+    """Guard against the prior NameError in the --method all entry."""
+    import ast
+    import inspect
+    from grn_baselines.runner import run_all
+
+    tree = ast.parse(inspect.getsource(run_all))
+    imported = {
+        alias.asname or alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.module == "hpo_contract"
+        for alias in node.names
+    }
+    assert {"contract_identity", "read_selection"} <= imported

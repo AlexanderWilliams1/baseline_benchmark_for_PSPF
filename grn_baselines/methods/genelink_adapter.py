@@ -60,7 +60,7 @@ def _prior_adjacency(
     gene_to_expression = {gene: index for index, gene in enumerate(expression.genes)}
     rows: list[int] = []
     cols: list[int] = []
-    for source, target in prior.pairs.tolist():
+    for source, target in (prior.pairs if hasattr(prior, "pairs") else prior).tolist():
         source_name = contract.gene_index.genes[int(source)]
         target_name = contract.gene_index.genes[int(target)]
         source_index = gene_to_expression[source_name]
@@ -95,10 +95,14 @@ def _score(
     edges: torch.Tensor,
     *,
     batch_size: int,
+    score_seed: int = 0,
 ) -> np.ndarray:
     model.eval()
     values: list[np.ndarray] = []
-    with torch.no_grad():
+    # Official forward uses F.dropout(training=True) even under eval().
+    # Pin the inference RNG without altering the author model or outer RNG.
+    with torch.random.fork_rng(devices=[]), torch.no_grad():
+        torch.manual_seed(int(score_seed))
         for start in range(0, len(edges), batch_size):
             logits = model(feature, adjacency, edges[start : start + batch_size])
             values.append(torch.softmax(logits, dim=1)[:, 1].detach().cpu().numpy())
@@ -209,7 +213,7 @@ def _fit_select_epoch(
         )
         model.eval()
         development_scores = _score(
-            model, feature, adjacency, development_tensor, batch_size=batch_size
+            model, feature, adjacency, development_tensor, batch_size=batch_size, score_seed=seed
         )
         metrics = evaluate_edges(
             development_labels,
@@ -288,7 +292,10 @@ def run_genelink_seed(
     seed: int,
     output_root: str | Path,
 ) -> dict[str, Any]:
+    from ..hpo_contract import resolve_selected_settings
     project_root = Path(__file__).resolve().parents[2]
+    selected_settings = resolve_selected_settings(config, contract, "genelink")
+    config = {**config, "genelink": selected_settings}
     feature = _features(expression)
     development_train_edges, development_train_labels, development_negative_audit = _training_set(
         contract, contract.split.train, contract.development_prior, seed, config
@@ -296,7 +303,7 @@ def run_genelink_seed(
     development_edges = _expression_edges(expression, contract, contract.development_eval_edges)
     selected_epoch, best_development_auprc, selection_audit = _fit_select_epoch(
         feature,
-        _prior_adjacency(expression, contract, contract.development_prior),
+        _prior_adjacency(expression, contract, development_train_edges[development_train_labels == 1]),
         _expression_edges(expression, contract, development_train_edges),
         development_train_labels,
         development_edges,
@@ -309,7 +316,7 @@ def run_genelink_seed(
     final_train_edges, final_train_labels, final_negative_audit = _training_set(
         contract, final_positive, contract.final_prior, seed, config
     )
-    final_adjacency = _prior_adjacency(expression, contract, contract.final_prior)
+    final_adjacency = _prior_adjacency(expression, contract, final_train_edges[final_train_labels == 1])
     final_model, final_fit_audit = _fit_fixed_epochs(
         feature,
         final_adjacency,
@@ -329,6 +336,7 @@ def run_genelink_seed(
         final_adjacency,
         torch.as_tensor(test_edges, dtype=torch.long),
         batch_size=int(config.get("genelink", {}).get("batch_size", 256)),
+        score_seed=int(seed),
     )
     adapter_manifest = {
         "algorithm": "official GENELink",
@@ -336,8 +344,9 @@ def run_genelink_seed(
         "source_core": "Code/scGNN.py::GENELink",
         "type": "MLP",
         "causal_flag": True,
+        "hpo_selection": {"criterion": "development_AUPRC", "learning_rate": selected_settings["learning_rate"], "output_dim": selected_settings["output_dim"]},
         "feature_input": "all CoGAPS genes x cells, gene-wise StandardScaler matching upstream load_data",
-        "adjacency_input": "stage-sanitized CollecTRI prior, symmetric native graph representation, no self-loops",
+        "adjacency_input": "training positive TRRUST edges, symmetric official Adj_Generate representation, no self-loops",
         "run_seed": int(seed),
         "development_selection": {
             **selection_audit,

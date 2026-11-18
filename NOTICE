@@ -1,11 +1,18 @@
-This repository's benchmark glue and committed contract snapshot are MIT licensed.
+The baseline benchmark's own code and documentation are MIT licensed. The
+scientific PSPF inputs, PSPF predictions and large output artifacts are external;
+this repository does not redistribute or relicense them.
 
 Bundled third-party implementations remain under their upstream terms:
 - Arboreto 0.1.6, BSD-3-Clause; see third_party/arboreto/LICENSE.txt.
-- GENELink, upstream MIT declaration; pin and source provenance are in third_party/THIRD_PARTY_MANIFEST.json.
+- GENELink, upstream MIT declaration; see third_party/THIRD_PARTY_MANIFEST.json.
 - PMF-GRN, BSD-3-Clause; see third_party/pmf_grn/LICENSE.
 
-The PSPF v1.6.28 result is a read-only external comparator. Its source code is
-not bundled here and it is never trained or imported by the benchmark runtime.
-The historical v1.6.23 contract snapshot is retained only for loader tests and
-provenance inspection; it is not a runtime comparator.
+The current baseline v1.4.0 benchmark reads PSPF v1.6.29 formal-v4
+source, prepared inputs and completed 20-seed Joint (P+C) predictions as an
+external, read-only comparator. Runtime contract materialization temporarily
+imports the matching PSPF source implementation to reconstruct/audit frozen
+candidate, split and prior identities; the baseline does not train PSPF.
+The PSPF code and underlying study data are not bundled here.
+
+Historical v1.6.23 and v1.6.28 materials, if retained externally, are for
+legacy audits/tests only; they are not the current formal comparator.

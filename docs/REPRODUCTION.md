@@ -51,7 +51,7 @@ python -u -m grn_baselines.cli --config config/baseline_config.local.json --pref
 python -u -m grn_baselines.cli --config config/baseline_config.local.json --hpo --genelink-workers 10 --pmf-workers 10
 python -u -m grn_baselines.cli --config config/baseline_config.local.json --method all
 ' 2>&1 | tee run_logs/formal_reproduction.log
-test "\${PIPESTATUS[0]}" -eq 0
+test "${PIPESTATUS[0]}" -eq 0
 ```
 
 For another local config, substitute **the same** name in all three commands. An optional `config/baseline_config.server.local.json` works, and its `*.hpo_selection.local.json` is automatically named from that stem. `run_wu_baselines.ps1` is a legacy preflight/method launcher and does not orchestrate formal HPO.

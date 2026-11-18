@@ -88,7 +88,7 @@ flowchart TD
     REPORT --> RUN
 ```
 
-This is a **logical module map**, not an import graph or a claim that HPO and final scoring execute simultaneously. `pmf_random10.py` houses both the formal HPO worker `_fit_formal` and an independently invoked full-budget Random20 diagnostic; `hpo_pilot.py` is diagnostic only. Neither optional diagnostic supplies the formal selection artifact. Formal runs reuse existing PSPF Joint results: the PSPF source is imported **read-only for contract reconstruction**, but PSPF models are **not retrained** here.
+This is a **logical module map**, not an import graph or a claim that HPO and final scoring execute simultaneously. `pmf_random10.py` retains its historical filename for import compatibility, but houses both the formal HPO worker `_fit_formal` and the explicit full-budget Random20 diagnostic. `hpo_pilot.py` is diagnostic only; its PMF SMAC option requires the separate `requirements-pilot-smac.txt` dependency. Neither optional diagnostic supplies the formal selection artifact. Formal runs reuse existing PSPF Joint results: the PSPF source is imported **read-only for contract reconstruction**, but PSPF models are **not retrained** here.
 
 ## Benchmark workflow
 

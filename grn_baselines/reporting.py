@@ -56,7 +56,10 @@ SEALED_SCORE_COLUMNS = (
 
 INFORMATION_REGIMES = {
     "PSPF P+C": "raw P+C scorer on the complete sealed-test universe",
-    "GENELink": "expression + stage-sanitized regulatory topology + TRRUST supervision",
+    "GENELink": (
+        "expression + stage-specific TRRUST training-positive adjacency and supervision "
+        "+ visible CollecTRI exclusions in negative sampling"
+    ),
     "GRNBoost2": "expression-driven",
     "PMF-GRN": "raw expression + visible regulatory prior knowledge",
 }

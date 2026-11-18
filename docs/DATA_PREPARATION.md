@@ -10,7 +10,7 @@ Use an **existing, verified** PSPF prepared directory when it matches the comple
 <WORKSPACE>/
 ├── baseline_benchmark_for_PSPF/                # baseline checkout
 │   ├── config/baseline_config.<name>.local.json
-│   └── results_<name>/                          # new baseline outputs
+│   └── results/                          # new baseline outputs
 ├── baseline.sif                                 # optional Singularity/Apptainer image
 ├── PSPF/                                        # matching v1.6.29 PSPF source checkout
 │   ├── grn_audit/_frozen_core.py
@@ -43,7 +43,7 @@ Wu `cogaps_input.h5ad` is the **expression matrix supplied to CoGAPS**, not its 
 
 ## Route A: reuse frozen prepared inputs (preferred)
 
-Acquire a PSPF v1.6.29 **prepared_inputs/wu_2021** directory already associated with the same 20-seed formal runs and source code. Keep the **whole directory**, not selected tables. It includes the frozen gene and TF tables, marker gate, CoGAPS summaries/realizations, CollecTRI-derived priors and effects, TRRUST supervision labels, and prepared-input provenance. Also obtain the matching **original generated Wu run config**, PSPF source, seed registry/HPO file and completed sealed predictions. Never substitute v1.6.28 or a single primary run.
+Acquire a PSPF v1.6.29 **prepared_inputs/wu_2021** directory already associated with the same 20-seed formal runs and source code. Keep the **whole directory**, not selected tables. It includes the frozen gene and TF tables, marker gate, CoGAPS summaries/realizations, CollecTRI-derived priors and effects, TRRUST supervision labels, and prepared-input provenance. Also obtain the matching PSPF source, compatible primary Wu configuration, seed registry/HPO file and completed sealed predictions. Never substitute v1.6.28 or a single primary run.
 
 The baseline's `formal_v4.py` builds a new **runtime** snapshot from the actual supplied prepared inputs and PSPF code. It checks 960 nodes, 86 TFs, 82,474 candidate edges, 8,246 sealed-test edges with 13 positives, frozen split/candidate hashes, the 20-seed roster, View A artifacts and evaluated metrics. Runtime materialization does not retrain PSPF or change the source files.
 
@@ -97,14 +97,20 @@ Replace `<name>` with a real label and replace the illustrative paths in your **
 | `pspf_formal_code_root` | `<WORKSPACE>/PSPF` |
 | `pspf_wu_prepared_inputs_root` | frozen directory (Route A), or `<WORKSPACE>/pspf_prepared/prepared_inputs/wu_2021` (Route B) |
 | `pspf_wu_results_root` | `<WORKSPACE>/pspf_formal_results/wu_2021` |
-| `pspf_wu_base_config` | matching **generated** Wu `run_config.generated.json` from the PSPF formal run; Route B uses `<WORKSPACE>/pspf_prepared/wu_2021/run_config.generated.json` |
+| `pspf_wu_base_config` | compatible primary Wu configuration. The example uses `<WORKSPACE>/PSPF/configs/formal_20261015/wu_2021.base.json`. Route B can use its generated Wu configuration |
 | `historical_reference_results_dir` | `""` unless an identical 20-seed baseline reference is available |
-| `output_dir` | new directory **inside** baseline checkout, e.g. `<WORKSPACE>/baseline_benchmark_for_PSPF/results_<name>` |
+| `output_dir` | new directory **inside** baseline checkout, e.g. `<WORKSPACE>/baseline_benchmark_for_PSPF/results` |
 | `python_executable` | executable accessible to the runtime; inspect actual container/environment |
 | `parallel_workers` | final run workers for `--method all` and non-PMF single method |
 | `pmf_final_workers` | final workers for `--method pmf_grn` only |
 
-**Important frozen-config distinction:** `configs/formal_20261015/wu_2021.base.json` is a tracked *template/base configuration*. Baseline's `formal_v4.py` expects a **generated primary Wu configuration** with its actual `inputs` bound to frozen prepared files and the primary seed identity (4217). Passing the unmodified tracked base file in place of the generated config is **not guaranteed** to work; use the matching generated config and verify its contents. This is a source-identity requirement, not merely a path preference.
+**Wu configuration and input identity.** Use a compatible primary Wu configuration
+with training seed 4217. The tracked `wu_2021.base.json` and a matching
+`run_config.generated.json` are both supported. The benchmark resolves the
+configured input filenames under `pspf_wu_prepared_inputs_root` and verifies the
+reconstructed contract against the completed comparator. For an existing baseline
+HPO selection, use its original PSPF checkout and Wu configuration. The snapshot
+identity includes receipts for their files.
 
 The example JSON contains the exact formal seed roster and scientific protocol. Keep `delivery_version=1.4.0`, `benchmark_protocol`, registered seeds, fixed HPO/model policies and source identities unchanged; tune only paths and scheduling for the host. For final PMF-GRN, the example fixes `pmf_grn.final_max_epochs=10000`, while the separately frozen HPO budget remains `4000`. Validate all paths using:
 

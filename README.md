@@ -138,7 +138,7 @@ For the archived container route, check the real SIF filename, interpreter and b
 |---|---|---|
 | Wu preprocessed data | `cogaps_input.h5ad` and processed malignant-cell `cell_metadata.csv` | [Wu preprocessing layout](docs/DATA_PREPARATION.md#suggested-workspace-not-a-required-archive-layout) |
 | Raw Wu counts and TF census | `Exp_data_UMIcounts.mtx`, `Genes.txt`, raw `Cells.csv`, and `human-tfs.csv` | [Data preparation](docs/DATA_PREPARATION.md) |
-| Frozen PSPF input contract | PSPF v1.6.29 code, original generated Wu run configuration, full prepared-input directory | [Reuse or rebuild prepared inputs](docs/DATA_PREPARATION.md#route-a-reuse-frozen-prepared-inputs-preferred) |
+| Frozen PSPF input contract | PSPF v1.6.29 code, compatible primary Wu configuration, full prepared-input directory | [Reuse or rebuild prepared inputs](docs/DATA_PREPARATION.md#route-a-reuse-frozen-prepared-inputs-preferred) |
 | PSPF comparator | Existing 20-seed Wu Joint View A outputs and their manifests/metrics | [PSPF input identity](docs/DATA_PREPARATION.md#configure-baseline-paths) |
 
 Do not substitute the **raw** `Cells.csv` for the processed `cell_metadata.csv`. The `cogaps_input.h5ad` is the expression input to CoGAPS, **not** its posterior A/P matrices. If you must regenerate the PSPF prepared directory, use the frozen evidence and the [PSPF workflow commands](docs/DATA_PREPARATION.md#route-b-regenerate-matching-pspf-prepared-inputs-only-if-necessary), then verify identity against the completed comparator. **[Example workspace and exact JSON path fields](docs/DATA_PREPARATION.md)**

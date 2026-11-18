@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Create the local GitHub Release results ZIP after a passed formal run."""
+"""Historical three-seed result-package builder, not for current formal runs."""
 
 from __future__ import annotations
 

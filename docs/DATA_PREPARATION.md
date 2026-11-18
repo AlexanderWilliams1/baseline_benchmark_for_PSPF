@@ -124,6 +124,6 @@ A valid preflight reports `PREFLIGHT_PASS` and audits the source, prior isolatio
 
 - [PSPF input preparation](https://github.com/AlexanderWilliams1/PSPF/blob/main/docs/DATA_PREPARATION.md) and [PSPF reproduction](https://github.com/AlexanderWilliams1/PSPF/blob/main/docs/REPRODUCIBILITY_GUIDE_EN.md)
 - [Preprocessing repository](https://github.com/AlexanderWilliams1/data_preprocess_for_PSPF) and [CoGAPS repository](https://github.com/AlexanderWilliams1/PSPF-CoGAPS)
-- Study inputs: Zenodo DOI `10.5281/zenodo.22979436`; PSPF frozen evidence: DOI `10.5281/zenodo.24283895`. Archived environment record: DOI `10.5281/zenodo.23060002`.
+- PSPF frozen evidence: DOI `10.5281/zenodo.24283895`. Archived environment record: DOI `10.5281/zenodo.23060002`.
 
 Availability of an external DOI is not proof that all frozen PSPF prepared/result artifacts are contained in that archive. Do not infer an archive layout from this example.

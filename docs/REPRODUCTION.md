@@ -1,6 +1,6 @@
 # Reproduction and scientific contract
 
-This is the **current** Wu_2021 baseline v1.4.0 workflow. Source checkout, scientific inputs and matched PSPF formal artifacts must be version-consistent. Start with [Data preparation](DATA_PREPARATION.md), then follow this guide. Historical HPO pilots and v1.3.3 release utilities are **not** part of the formal CLI.
+This is the **current** Wu_2021 baseline v1.4.0 workflow. Source checkout, scientific inputs and matched PSPF formal artifacts must be version-consistent. Start with [Data preparation](DATA_PREPARATION.md), then follow this guide. Historical result-delivery utilities are isolated under `tools/legacy_v1_3_3/`. The optional `--hpo-pilot` and `--pmf-random20` diagnostics remain available through explicit CLI flags, but neither is formal HPO.
 
 ## Environment
 
@@ -108,6 +108,6 @@ The optional `historical_reference_results_dir` compares **exactly matched** met
 
 ## Current release boundary
 
-The current `runner.run_all` produces the six output files and audits them. Only package/publicize a complete audited result with recorded source version, environment and verified source identities. **Do not use** `tools/build_release_results.py` unmodified for v1.4.0: it still names and describes a 1.3.3 3-seed archive. `tools/verify_v1_3_3_delivery.py` and `tools/summarize_existing_results.py` are historical scripts with 3-seed assumptions, not invoked by the formal CLI. `tools/export_frozen_contract.py` and `tools/recalculate_pspf_evaluation.py` are independent historical maintenance utilities, **not** the current formal-v4 runtime snapshot path. Legacy v1.6.23 fixtures and v1.6.28 hashes are historical and must not be reused as current PSPF v1.6.29 identity receipts.
+The current `runner.run_all` produces the six output files and audits them. Only package/publicize a complete audited result with recorded source version, environment and verified source identities. **Do not use** `tools/legacy_v1_3_3/build_release_results.py` unmodified for v1.4.0: it still names and describes a 1.3.3 3-seed archive. `tools/legacy_v1_3_3/verify_v1_3_3_delivery.py` and `tools/legacy_v1_3_3/summarize_existing_results.py` are historical scripts with 3-seed assumptions, not invoked by the formal CLI. `tools/export_frozen_contract.py` and `tools/recalculate_pspf_evaluation.py` are independent historical maintenance utilities, **not** the current formal-v4 runtime snapshot path. Legacy v1.6.23 fixtures and v1.6.28 hashes are historical and must not be reused as current PSPF v1.6.29 identity receipts.
 
 No computational benchmark confirms individual direct or causal TF→target regulation. The external data and artifact licenses, exact archived environment and valid release checksums must accompany public reproducibility claims.

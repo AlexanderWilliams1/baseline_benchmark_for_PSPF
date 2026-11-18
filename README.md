@@ -1,45 +1,159 @@
 # Wu 2021 baseline benchmark for PSPF
 
-Reproducible predictive-ranking comparisons of **GENELink**, **GRNBoost2**, and **PMF-GRN** on Wu 2021 treatment-naive malignant epithelial cells. All three methods use the frozen PSPF candidate/split/test evaluation contract, and their sealed-test results are reported with the **PSPF v1.6.29 Joint (P+C), 20-seed** comparator. This is a predictive-ranking benchmark, **not** a validation of individual TF–target links or of PSPF support-source assignments.
+This repository benchmarks **GENELink**, **GRNBoost2**, and **PMF-GRN** for directed TF–target ranking in the Wu 2021 malignant-cell cohort. It uses the frozen PSPF candidate, split, information-visibility and sealed-test evaluation contract, and reports baseline performance alongside the **PSPF v1.6.29 Joint (P+C), 20-seed comparator**.
 
-The current formal workflow is **baseline v1.4.0**. Its HPO, scientific configuration, matched 20-seed roster, and method-specific training/checkpoint policies are fixed independently of sealed-test performance.
+The formal benchmark protocol is **v1.4.0**. It compares predictive rankings; it does not independently validate regulatory interactions or measure PSPF's edge-level support-source assignments.
 
-## Reproduction at a glance
+## Reproduce the benchmark
+
+1. **[Set up the environment](docs/REPRODUCTION.md#environment).** Use a verified Singularity/Apptainer image, archived Conda environment, or the pinned Python dependency fallback. Check the actual interpreter and bind mounts before running.
+2. **[Prepare and verify the Wu/PSPF inputs](docs/DATA_PREPARATION.md).** Obtain Wu malignant-cell expression, raw UMI counts, human TF census, matching PSPF v1.6.29 source/prepared inputs, and completed 20-seed Joint results. **Reuse verified frozen prepared inputs when available**; regeneration is optional and must reproduce their identities.
+3. **[Configure and run](docs/REPRODUCTION.md#execute-the-formal-benchmark).** Copy the baseline JSON example to an ignored local config, enter absolute input/output paths, then execute `--preflight`, `--hpo` and `--method all` in order.
+4. **[Check the formal output](docs/REPRODUCTION.md#evidence-fairness-reporting).** Require 105 HPO fits, 60 final method–seed runs, a complete manifest, and passed fairness/output audits. Source-only CI is not a substitute for a full Wu reproduction.
+
+The repository contains **code and configuration templates**, not the Wu datasets or completed PSPF model artifacts. Start at step 2 only if the environment is already validated; skip upstream input *rebuilding* if you already have the matching frozen prepared inputs, but do not skip baseline preflight.
+
+## Repository structure
 
 ```text
-Wu malignant-cell CoGAPS input + raw UMI counts + human TF census
-                      +
-PSPF v1.6.29 source + frozen Wu prepared inputs + 20 Joint seed results
-                      |
-                  preflight
-                      |
-    development-only HPO: GENELink 45 fits; PMF-GRN 60 fits
-                      |
-    GENELink / GRNBoost2 / PMF-GRN: 20 formal seeds each
-                      |
-         sealed scores + 4-row comparison + audits
+baseline_benchmark_for_PSPF/
+├── README.md
+├── requirements.txt                   # Baseline environment dependencies
+├── config/
+│   └── baseline_config.example.json   # Formal 20-seed configuration template
+├── grn_baselines/
+│   ├── cli.py                          # CLI: preflight, HPO, final, diagnostics
+│   ├── config.py                       # Config validation / local paths
+│   ├── runner.py                       # Formal execution and acceptance audits
+│   ├── formal_v4.py                    # PSPF formal-v4 input/comparator checks
+│   ├── pspf_bridge.py                  # Frozen PSPF contract interface
+│   ├── hpo_runner.py                   # GENELink + PMF-GRN development HPO
+│   ├── hpo_contract.py                 # Frozen HPO/PMF checkpoint policies
+│   ├── parallel_runs.py                # Process-isolated formal seed jobs
+│   ├── wu_expression.py                # Wu expression alignment
+│   ├── raw_counts.py                   # Raw UMI reconstruction and QC
+│   ├── methods/                        # GENELink, GRNBoost2, PMF-GRN adapters
+│   ├── evaluation/                     # Common sealed-test metrics
+│   └── reporting.py                    # Per-seed scores and comparison tables
+├── third_party/                        # Pinned upstream method implementations
+├── tests/                              # Source/contract/regression tests
+├── tools/                              # Independent historical utilities
+├── docs/
+│   ├── DATA_PREPARATION.md             # Required inputs and optional regeneration
+│   └── REPRODUCTION.md                 # Environment, protocol, run and acceptance
+├── CHECKSUMS.md                        # Historical checksums, not v1.4.0 hashes
+├── NOTICE                             # External source and licence attribution
+└── .github/workflows/ci.yml           # Self-contained CI tests
 ```
 
-**Inputs are not bundled with this repository.** Use existing, verified prepared inputs or rebuild them from the same frozen PSPF sources and then pass the baseline identity checks. The two supported routes and a realistic workspace layout are in [Data preparation](docs/DATA_PREPARATION.md).
+Local `*.local.json` files, prepared scientific inputs, models, logs and formal results are not committed. The directory tree is a **navigation map**, not a complete listing of every internal module.
 
-## Quick start
+## Code architecture
 
-From the checkout at the intended commit/tag, with a validated Python environment and scientific inputs in place:
+```mermaid
+flowchart TD
+    CLI["cli.py<br/>command dispatch"]
+    CFG["config.py<br/>local configuration"]
+    RUN["runner.py<br/>preflight and formal audit"]
+    HPO["hpo_runner.py + hpo_contract.py<br/>development HPO"]
+    PSPF["pspf_bridge.py + formal_v4.py<br/>PSPF v1.6.29 contract verification"]
+    EXT["External PSPF source<br/>prepared inputs + 20-seed results"]
+    DATA["wu_expression.py + raw_counts.py<br/>Wu inputs and QC"]
+    PAR["parallel_runs.py<br/>seed-isolated execution"]
+    METHODS["methods/*<br/>three baseline adapters"]
+    VENDOR["third_party/*<br/>pinned native implementations"]
+    REPORT["reporting.py + evaluation/*<br/>sealed metrics and result tables"]
+
+    CLI --> CFG
+    CLI --> RUN
+    CLI --> HPO
+    EXT --> PSPF
+    PSPF --> RUN
+    DATA --> RUN
+    CFG --> RUN
+    CFG --> HPO
+    HPO --> METHODS
+    RUN --> PAR
+    PAR --> METHODS
+    VENDOR --> METHODS
+    METHODS --> REPORT
+    REPORT --> RUN
+```
+
+This is a **logical module map**, not an import graph or a claim that HPO and final scoring execute simultaneously. Formal runs reuse existing PSPF Joint results: the PSPF source is imported **read-only for contract reconstruction**, but PSPF models are **not retrained** here.
+
+## Benchmark workflow
+
+```mermaid
+flowchart TD
+    WU["Wu preprocessing<br/>CoGAPS input expression + cell metadata"]
+    RAW["Wu raw UMI counts + TF census"]
+    PSPF["PSPF v1.6.29<br/>source + frozen Wu prepared inputs"]
+    JOINT["Completed PSPF Joint<br/>20-seed sealed predictions"]
+    PRE["Preflight<br/>frozen candidate, split, prior and identity checks"]
+    HPO["Development-only HPO<br/>GENELink: 15 × 3 = 45 fits<br/>PMF-GRN: 20 × 3 = 60 fits"]
+    FIN["Formal baseline training<br/>GENELink + GRNBoost2 + PMF-GRN<br/>20 seeds per method = 60 runs"]
+    EVAL["Matched sealed-test evaluation<br/>baseline scores + PSPF Joint comparator"]
+    OUT["Four-row performance table<br/>seed metrics + fairness + manifest"]
+
+    WU --> PRE
+    RAW --> PRE
+    PSPF --> PRE
+    JOINT --> PRE
+    PRE --> HPO
+    HPO --> FIN
+    FIN --> EVAL
+    JOINT --> EVAL
+    EVAL --> OUT
+```
+
+GENELink HPO uses **TRRUST development AUPRC**; PMF-GRN HPO uses **held-out stage-visible CollecTRI prior AUPRC**. Neither uses sealed-test labels for selection. GRNBoost2 has no external supervised HPO. The frozen PSPF Joint comparator is read and audited, **not trained** by this pipeline. Details and scientific limitations are in [Reproduction and scientific contract](docs/REPRODUCTION.md).
+
+## Environment setup
+
+The validated study workflow uses Python **3.13.9**. On Linux/HPC, use a matching Singularity/Apptainer image; with Conda, restore the archived environment or install the pinned baseline requirements.
+
+```bash
+# Manual Conda fallback
+conda create -n baseline-repro python=3.13.9 pip -y
+conda activate baseline-repro
+python -m pip install -r requirements.txt
+python -m pip check
+python -m pytest -m "not external" -q
+```
+
+For the archived container route, check the real SIF filename, interpreter and bind-mounted paths rather than assuming the example layout matches your server. **[Environment and container instructions](docs/REPRODUCTION.md#environment)**
+
+## Prepare the input files
+
+| Input group | What to provide | Preparation guide |
+|---|---|---|
+| Wu preprocessed data | `cogaps_input.h5ad` and processed malignant-cell `cell_metadata.csv` | [Wu preprocessing layout](docs/DATA_PREPARATION.md#suggested-workspace-not-a-required-archive-layout) |
+| Raw Wu counts and TF census | `Exp_data_UMIcounts.mtx`, `Genes.txt`, raw `Cells.csv`, and `human-tfs.csv` | [Data preparation](docs/DATA_PREPARATION.md) |
+| Frozen PSPF input contract | PSPF v1.6.29 code, original generated Wu run configuration, full prepared-input directory | [Reuse or rebuild prepared inputs](docs/DATA_PREPARATION.md#route-a-reuse-frozen-prepared-inputs-preferred) |
+| PSPF comparator | Existing 20-seed Wu Joint View A outputs and their manifests/metrics | [PSPF input identity](docs/DATA_PREPARATION.md#configure-baseline-paths) |
+
+Do not substitute the **raw** `Cells.csv` for the processed `cell_metadata.csv`. The `cogaps_input.h5ad` is the expression input to CoGAPS, **not** its posterior A/P matrices. If you must regenerate the PSPF prepared directory, use the frozen evidence and the [PSPF workflow commands](docs/DATA_PREPARATION.md#route-b-regenerate-matching-pspf-prepared-inputs-only-if-necessary), then verify identity against the completed comparator. **[Example workspace and exact JSON path fields](docs/DATA_PREPARATION.md)**
+
+## Run
+
+From the repository root, with validated inputs and the intended Python runtime:
 
 ```bash
 cp config/baseline_config.example.json config/baseline_config.local.json
-# Edit machine paths in the local JSON; set historical_reference_results_dir to "".
-python -u -m grn_baselines.cli --config config/baseline_config.local.json --preflight
-python -u -m grn_baselines.cli --config config/baseline_config.local.json --hpo --genelink-workers 10 --pmf-workers 10
+# Edit the local JSON: absolute input/PSPF paths, a new in-repo output_dir,
+# and historical_reference_results_dir set to "" when no matched reference exists.
+python -u -m grn_baselines.cli --config config/baseline_config.local.json --preflight &&
+python -u -m grn_baselines.cli --config config/baseline_config.local.json --hpo --genelink-workers 10 --pmf-workers 10 &&
 python -u -m grn_baselines.cli --config config/baseline_config.local.json --method all
 ```
 
-Each command must succeed before starting the next. For Linux/HPC, run these through the validated Singularity/Apptainer image with all paths bind-mounted. A run-specific local config such as `config/baseline_config.server.local.json` is also supported; its HPO selection file uses the same filename stem. Keep `output_dir` inside the checkout, use a new output directory for each independent run, and keep logs outside it. Do not change scientific configuration or seeds to fit the machine.
+The `--method all` path uses `parallel_workers` for its 60 final jobs; `pmf_final_workers` applies to a **standalone** `--method pmf_grn` run. The PMF-GRN final epoch cap is **10,000 in the example configuration**, separately from its 4,000-epoch HPO policy. Use host-appropriate worker counts and keep logs **outside** the strict formal results directory. **[Full execution, restart rules and single-method runs](docs/REPRODUCTION.md#scheduling-single-method-runs-and-interruption)**
 
-The final full run requires **60 method–seed results**. It writes:
+## Check the outputs
 
 ```text
-results/
+<output_dir>/
 ├── comparison/baseline_performance.tsv
 └── audit/
     ├── baseline_seed_metrics.tsv
@@ -49,14 +163,8 @@ results/
     └── run_manifest.json
 ```
 
-Formal HPO selection is stored beside the local config as `*.hpo_selection.local.json`. A complete manifest must report `execution_status=COMPLETE` and passed fairness/output audits. Source-only CI is **not** a real-data reproduction.
+A full run requires `execution_status=COMPLETE`, **60 baseline method–seed results**, and passed fairness/formal-output audits. The comparison table includes PSPF Joint and three baselines. A successful **single-method** run is instead `PARTIAL` by design. **[Acceptance checks](docs/REPRODUCTION.md#evidence-fairness-reporting)**
 
-## Guides and source boundaries
+The formal entry point is `grn_baselines/cli.py`. `run_wu_baselines.ps1` is a legacy wrapper and does not orchestrate HPO. The standalone `tools/build_release_results.py`, `tools/verify_v1_3_3_delivery.py` and `tools/summarize_existing_results.py` retain **historical 1.3.3** assumptions; they are not called by the current formal CLI and should not be used unmodified for a v1.4.0 release. [Historical checksums](CHECKSUMS.md) and [third-party/source attribution](NOTICE) remain available for provenance.
 
-- **[Data preparation](docs/DATA_PREPARATION.md):** Wu inputs, PSPF source/prepared/results layout, optional regeneration, evidence manifest relocation, path configuration and identity gates.
-- **[Reproduction and scientific contract](docs/REPRODUCTION.md):** environments, HPO and final policies, concurrency, restart rules, outputs, optional diagnostics, and release checks.
-- **[Historical checksums](CHECKSUMS.md)** and **[NOTICE](NOTICE):** legacy reference digests and third-party/source attribution; historical releases are not current formal instructions.
-
-The authoritative commands are in `grn_baselines/cli.py`. `run_wu_baselines.ps1` is a legacy wrapper that does not orchestrate HPO. The standalone scripts in `tools/` (including `build_release_results.py`, `summarize_existing_results.py` and `verify_v1_3_3_delivery.py`) are **historical 1.3.3 workflows**, not called by the current formal CLI and not suitable for releasing v1.4.0 artifacts without revision. Historical pilot and full-4,000-epoch diagnostic entry points must not be used as formal HPO selection.
-
-For upstream study design and input preparation see [PSPF](https://github.com/AlexanderWilliams1/PSPF), [PSPF-CoGAPS](https://github.com/AlexanderWilliams1/PSPF-CoGAPS), and [data_preprocess_for_PSPF](https://github.com/AlexanderWilliams1/data_preprocess_for_PSPF). Scientific inputs, local configs, environments, trained models, and result files are kept outside version control.
+For the upstream framework and input preparation see [PSPF](https://github.com/AlexanderWilliams1/PSPF), [PSPF-CoGAPS](https://github.com/AlexanderWilliams1/PSPF-CoGAPS), and [data_preprocess_for_PSPF](https://github.com/AlexanderWilliams1/data_preprocess_for_PSPF).
